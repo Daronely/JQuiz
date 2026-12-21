@@ -151,28 +151,26 @@ export function Fields({ fields }: { fields: Field[] }) {
 export const choice = (q: Q) =>
   ["boolean", "single", "multi", "image"].includes(q.type);
 function rich(text: string) {
-  return text
-    .split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g)
-    .map((part, i) =>
-      part.startsWith("**") ? (
-        <strong key={i}>{part.slice(2, -2)}</strong>
-      ) : part.startsWith("$") && part.endsWith("$") && part.length > 1 ? (
-        <span
-          dir="ltr"
-          key={i}
-          dangerouslySetInnerHTML={{
-            __html: katex.renderToString(part.slice(1, -1), {
-              throwOnError: false,
-              trust: false,
-              maxExpand: 150,
-              maxSize: 10,
-            }),
-          }}
-        />
-      ) : (
-        part
-      ),
-    );
+  return text.split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g).map((part, i) =>
+    part.startsWith("**") ? (
+      <strong key={i}>{part.slice(2, -2)}</strong>
+    ) : part.startsWith("$") && part.endsWith("$") && part.length > 1 ? (
+      <span
+        dir="ltr"
+        key={i}
+        dangerouslySetInnerHTML={{
+          __html: katex.renderToString(part.slice(1, -1), {
+            throwOnError: false,
+            trust: false,
+            maxExpand: 150,
+            maxSize: 10,
+          }),
+        }}
+      />
+    ) : (
+      part
+    ),
+  );
 }
 export function Answer({
   q,

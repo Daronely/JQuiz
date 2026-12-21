@@ -149,6 +149,34 @@ if ($op === "file") {
     audit("download", $id);
     done($file);
 }
+function timeline($attempt, $exam, $preview = false)
+{
+    // Client times describe an interval, never the deadline or verdict.
+    $events = query(
+        "SELECT * FROM events WHERE attempt=? ORDER BY stamp DESC,rowid DESC" .
+            ($preview ? " LIMIT 300" : ""),
+        $attempt,
+    )->fetchAll();
+    $pairs = ["offline" => "online", "blur" => "focus", "hidden" => "visible"];
+    $end = [];
+    foreach ($events as &$event) {
+        $event["exam"] = $exam;
+        $kind = $event["kind"];
+        if (isset($pairs[$kind])) {
+            $to = $pairs[$kind];
+            if (isset($end[$to]) && $event["client"]) {
+                $seconds = ($end[$to] - $event["client"]) / 1000;
+                if ($seconds >= 0 && $seconds <= 86400) {
+                    $event["duration"] = round($seconds, 1);
+                }
+            }
+            unset($end[$to]);
+        } elseif (in_array($kind, $pairs, true)) {
+            $end[$kind] = $event["client"];
+        }
+    }
+    return $events;
+}
 if ($op === "timeline") {
     check(
         one(
@@ -159,12 +187,7 @@ if ($op === "timeline") {
         "gone",
         404,
     );
-    done(
-        query(
-            "SELECT * FROM events WHERE attempt=? ORDER BY stamp DESC",
-            $b["attempt"],
-        )->fetchAll(),
-    );
+    done(timeline($b["attempt"], $id));
 }
 if ($op === "report") {
     $rows = query(
@@ -189,10 +212,7 @@ if ($op === "report") {
         foreach (["person", "answers", "grades"] as $k) {
             $a[$k] = dec($a[$k]);
         }
-        $a["events"] = query(
-            "SELECT * FROM events WHERE attempt=? ORDER BY stamp DESC LIMIT 300",
-            $a["id"],
-        )->fetchAll();
+        $a["events"] = timeline($a["id"], $id, true);
     }
     done($rows);
 }

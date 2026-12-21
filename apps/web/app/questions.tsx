@@ -108,9 +108,27 @@ export default function Questions({
     replace(next, j);
   }
   function append(x: Q) {
+    if (
+      buffer &&
+      !confirm(
+        t("پاسخ واردنشده کنار گذاشته شود؟", "Discard unimported response?"),
+      )
+    )
+      return;
+    write("");
+    paste(false);
     replace([...qs, { ...question(), ...x, when: "" }], qs.length);
   }
   function switchMode(value: string) {
+    if (
+      buffer &&
+      !confirm(
+        t("پاسخ واردنشده کنار گذاشته شود؟", "Discard unimported response?"),
+      )
+    )
+      return;
+    write("");
+    paste(false);
     modeTo(value === mode ? "editor" : value);
   }
   const advanced = qs.some((x) => x.when || x.seconds),
@@ -137,19 +155,41 @@ export default function Questions({
         </button>
       </div>
       {mode === "ai" ? (
-        <AI
-          response={buffer}
-          write={(val) => {
-            write(val);
-            paste(!!val);
-          }}
-          existing={qs.length}
-          apply={(list, append) => {
-            write("");
-            paste(false);
-            replace(append ? [...qs, ...list] : list, append ? qs.length : 0);
-          }}
-        />
+        <>
+          <AI
+            response={buffer}
+            write={(val) => {
+              write(val);
+              paste(!!val);
+            }}
+            existing={qs.length}
+            apply={(list, append) => {
+              write("");
+              paste(false);
+              replace(append ? [...qs, ...list] : list, append ? qs.length : 0);
+            }}
+          />
+          <button
+            className="flat"
+            onClick={() => {
+              if (
+                !buffer ||
+                confirm(
+                  t(
+                    "متن واردنشده کنار گذاشته شود؟",
+                    "Discard the unused response?",
+                  ),
+                )
+              ) {
+                write("");
+                paste(false);
+                modeTo(qs.length ? "editor" : "new");
+              }
+            }}
+          >
+            {t("انصراف و بازگشت به سؤال‌ها", "Cancel and return to questions")}
+          </button>
+        </>
       ) : mode === "bank" ? (
         <section className="panel stack">
           <Input

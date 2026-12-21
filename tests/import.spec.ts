@@ -23,11 +23,18 @@ test("five steps, AI validation, confirmed replacement and automatic grading", a
         ),
         name + " " + width,
       ).toBeLessThanOrEqual(1);
-      if (process.env.SHOTS && [1280, 375].includes(width))
+      if (process.env.SHOTS && [1280, 375].includes(width)) {
+        const height = await page.evaluate(
+          () => document.documentElement.scrollHeight,
+        );
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(150);
         await page.screenshot({
           path: process.env.SHOTS + "/" + name + width + ".png",
           fullPage: true,
         });
+      }
     }
   };
   await page.goto("/");
@@ -49,6 +56,10 @@ test("five steps, AI validation, confirmed replacement and automatic grading", a
   await click("نوشتن دستی");
   await page.getByLabel("متن سؤال").fill("Old question");
   await click("هوش مصنوعی");
+  await page.context().grantPermissions(["clipboard-write", "clipboard-read"]);
+  await click("کپی پرامپت");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('"questions"');
   await click("مشاهدهٔ پرامپت");
   await expect(page.getByLabel("Prompt")).toHaveValue(/questions/);
   await click("بستن متن");
@@ -57,8 +68,19 @@ test("five steps, AI validation, confirmed replacement and automatic grading", a
   await click("بررسی و پیش‌نمایش");
   await expect(page.locator(".importer [role=alert]")).toBeVisible();
   await expect(page.getByLabel("متن سؤال")).toHaveValue("Old question");
-  await box.fill(JSON.stringify({ questions: template.questions.slice(0, 2) }));
-  await click("بررسی و پیش‌نمایش");
+  await page.evaluate(
+    (text) => navigator.clipboard.writeText(text),
+    JSON.stringify({ questions: template.questions.slice(0, 2) }),
+  );
+  await box.focus();
+  await box.press("Control+a");
+  await box.press("Control+v");
+  await expect(
+    page.getByRole("button", { name: "جایگزینی سؤالات", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ادامه", exact: true }),
+  ).toBeHidden();
   await snapshot("import");
   await click("جایگزینی سؤالات");
   await click("تأیید جایگزینی");

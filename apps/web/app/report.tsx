@@ -250,6 +250,11 @@ export default function Report({
             <div className="between" key={i}>
               <span>{label(x.kind)}</span>
               {date(x.stamp)} · {label(x.action)}
+              {x.duration != null && (
+                <small>
+                  {num(x.duration)} {t("ثانیه (تقریبی)", "seconds (approx.)")}
+                </small>
+              )}
             </div>
           ))}
         <button

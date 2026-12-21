@@ -33,9 +33,14 @@ export default function AI({
       );
     }
   }
-  function validate() {
+  function validate(value = response) {
     try {
-      review(parseQuestions(response));
+      review(parseQuestions(value));
+      requestAnimationFrame(() =>
+        document
+          .querySelector(".import-preview")
+          ?.parentElement?.scrollIntoView({ block: "nearest" }),
+      );
       fail("");
     } catch (e) {
       fail((e as Error).message);
@@ -102,6 +107,10 @@ export default function AI({
                 review([]);
                 fail("");
                 ask(false);
+                if (
+                  (e.nativeEvent as InputEvent).inputType === "insertFromPaste"
+                )
+                  validate(e.target.value);
               }}
             />
           </label>
@@ -111,7 +120,7 @@ export default function AI({
             </div>
           )}
           {!qs.length && (
-            <button disabled={!response.trim()} onClick={validate}>
+            <button disabled={!response.trim()} onClick={() => validate()}>
               {t("بررسی و پیش‌نمایش", "Validate and preview")}
             </button>
           )}
@@ -139,9 +148,26 @@ export default function AI({
                   <b>
                     {num(i + 1)}. {q.title}
                   </b>
+                  {q.key && q.options.some(Boolean) && (
+                    <ol>
+                      {q.options.map((o, j) => (
+                        <li
+                          className={
+                            q.key.split(",").includes(String(j))
+                              ? "correct"
+                              : ""
+                          }
+                          key={j}
+                        >
+                          {num(j + 1)}. {o}{" "}
+                          {q.key.split(",").includes(String(j)) ? "✓" : ""}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                   <p>
                     {q.key
-                      ? readable(q, q.key)
+                      ? t("کلید · ", "Key · ") + readable(q, q.key)
                       : t("تصحیح دستی", "Manual grading")}
                   </p>
                 </div>

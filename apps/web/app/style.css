@@ -1690,3 +1690,36 @@ progress {
     max-width: 65%;
   }
 }
+/* A nested import workflow has its own confirmation and cancel controls. */
+.stage:has(.importer) .stage-foot {
+  display: none;
+}
+.stage:has(.importer) {
+  padding-bottom: 36px;
+}
+.import-preview li {
+  margin-block: 3px;
+  font-size: 14px;
+}
+.import-preview li.correct {
+  font-weight: 750;
+}
+.importer .ai-step:has(.import-preview) {
+  scroll-margin-block: 22px;
+}
+.importer .ai-step:has(.import-preview) .row button:first-child {
+  min-height: 48px;
+}
+@media (max-width: 560px) {
+  .importer .ai-step:has(.import-preview) .row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .importer .ai-step:has(.import-preview) button {
+    width: 100%;
+    font-size: 15px;
+  }
+}
+:where(input, textarea, select, summary, button) {
+  scroll-margin-block: 92px;
+}

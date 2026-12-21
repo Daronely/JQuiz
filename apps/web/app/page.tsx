@@ -377,6 +377,9 @@ export default function Page() {
               <input dir="ltr" required name="url" />
             </label>
             <button className="primary">{t("ادامه", "Continue")}</button>
+            <button type="button" className="flat" onClick={back}>
+              {t("بازگشت", "Back")}
+            </button>
           </form>
         )}
         {view === "dash" && (

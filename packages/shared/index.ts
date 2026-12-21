@@ -127,7 +127,13 @@ export type Attempt = {
   questions: Q[];
   answers: Record<number, string>;
   grades: Grade[];
-  events: { kind: string; stamp: number; action: string; policy: string }[];
+  events: {
+    duration?: number;
+    kind: string;
+    stamp: number;
+    action: string;
+    policy: string;
+  }[];
 };
 export type Session = Attempt & {
   exam: Draft;

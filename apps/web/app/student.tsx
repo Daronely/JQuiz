@@ -37,7 +37,7 @@ export default function Student({
     dirty = useRef(false),
     pending = useRef(false),
     position = useRef(0),
-    lost = useRef<string[]>([]),
+    lost = useRef<{ kind: string; client: number }[]>([]),
     conflict = useRef(false);
   const tab = useRef(""),
     joinId = useRef(""),
@@ -74,6 +74,8 @@ export default function Student({
       rev.current = x.revision || 0;
     }
     if (x.state === "done") {
+      sessionStorage.removeItem(storage + "-flags");
+      flag([]);
       sessionStorage.removeItem(storage);
       dirty.current = false;
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -89,6 +91,8 @@ export default function Student({
       .catch((e) => (e.message === "login" ? login() : fail(error(e.message))));
   }
   useEffect(() => {
+    const stored = sessionStorage.getItem(storage + "-flags");
+    if (stored) flag(JSON.parse(stored));
     tab.current = crypto.randomUUID();
     joinId.current = crypto.randomUUID();
     load();
@@ -109,6 +113,8 @@ export default function Student({
         cursor,
       });
       if (x.action) {
+        if (["lock", "submit"].includes(x.action))
+          accept(await api<Session>("pulse", { slug }));
         if (x.action === "warn") notify(label("concurrent"));
         if (x.action === "confirm") alert(label("concurrent"));
         return;
@@ -162,6 +168,10 @@ export default function Student({
   }
   const active = s?.state === "active";
   useEffect(() => {
+    if (active && s.exam.review !== false)
+      sessionStorage.setItem(storage + "-flags", JSON.stringify(flags));
+  }, [flags, active]);
+  useEffect(() => {
     if (active) {
       document
         .querySelector(".student-strip .primary")
@@ -191,13 +201,13 @@ export default function Student({
       )
         void sync();
     }, 1000);
-    function signal(kind: string) {
+    function signal(kind: string, client = Date.now()) {
       if (!navigator.onLine) {
         connect(false);
-        lost.current.push(kind);
+        if (lost.current.length < 100) lost.current.push({ kind, client });
         return;
       }
-      api<{ action: string }>("event", { slug, kind, client: Date.now() })
+      api<{ action: string }>("event", { slug, kind, client })
         .then((x) => {
           const message = s?.exam.guard[kind]?.message || label(kind);
           if (x.action === "confirm") alert(message);
@@ -208,7 +218,7 @@ export default function Student({
     }
     const stop = active ? guard(s.exam.guard, signal) : () => {};
     function reconnect() {
-      lost.current.splice(0).forEach(signal);
+      lost.current.splice(0).forEach((x) => signal(x.kind, x.client));
       void sync(dirty.current ? "save" : "pulse");
     }
     function offline() {
@@ -456,7 +466,14 @@ export default function Student({
           ))}
         </div>
       )}
+      {!!flags.length && d.back && !all && (
+        <small>
+          {t("برای مرور علامت زده‌اید", "Marked for review")} ·{" "}
+          {flags.map((v) => num(v + 1)).join(t("، ", ", "))}
+        </small>
+      )}
       <fieldset
+        key={all ? "all" : i}
         disabled={
           busy ||
           left <= 0 ||

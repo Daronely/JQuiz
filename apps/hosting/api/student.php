@@ -97,6 +97,7 @@ if ($op === "access" || $op === "join") {
         "credentials",
         403,
     );
+    check(is_array($b["person"] ?? []));
     $person = [];
     $identity = "";
     foreach ($d["fields"] as $i => $f) {
@@ -123,7 +124,7 @@ if ($op === "access" || $op === "join") {
             if ($f["type"] === "checkbox") {
                 foreach (explode("|", $v) as $answer) {
                     check(in_array($answer, explode("|", $f["options"]), true));
-                };
+                }
             }
             if (in_array($f["type"], ["select", "radio"])) {
                 check(in_array($v, explode("|", $f["options"]), true));
@@ -288,6 +289,7 @@ if ($op === "upload") {
 }
 if ($op === "event") {
     $kind = $b["kind"] ?? "";
+    check(is_string($kind));
     $policy = $d["guard"][$kind] ?? null;
     if ($policy) {
         $last = one(
@@ -332,6 +334,7 @@ if (
 check(($b["revision"] ?? null) === $a["revision"], "conflict", 409);
 $qs = questions($a);
 $answers = dec($a["answers"]);
+check(is_array($b["answers"] ?? []));
 foreach ($b["answers"] ?? [] as $i => $v) {
     check(isset($qs[$i]) && is_string($v) && strlen($v) <= 16000);
     if ($qs[$i]["type"] === "file" && $v !== "") {

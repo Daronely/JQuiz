@@ -2,7 +2,7 @@ import { z } from "zod";
 export const joinCode = z
   .string()
   .trim()
-  .regex(/(?:^|\/e\/)([a-f0-9]{36})(\?invite=[a-f0-9]{36})?$/)
+  .regex(/(?:^|\/e\/)([a-f0-9]{36})(\?(?:invite|resume)=[a-f0-9]{36})?$/)
   .transform((v) => v.split("/e/").pop()!);
 export function csvCell(value: unknown) {
   const text = String(value).replace(

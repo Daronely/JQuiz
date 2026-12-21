@@ -201,7 +201,7 @@ function snapshot($a, $e)
             if (!($d["showFeedback"] ?? true)) {
                 foreach ($out["grades"] as &$grade) {
                     unset($grade["feedback"]);
-                };
+                }
             }
         }
     }

@@ -115,14 +115,14 @@ export default function Builder({
   }, [d, busy]);
   useEffect(() => {
     function prevent(e: BeforeUnloadEvent) {
-      if (dirty.current) {
+      if (dirty.current || hasPaste) {
         e.preventDefault();
         e.returnValue = true;
       }
     }
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
-  }, []);
+  }, [hasPaste]);
   const stages = [
     [
       t("تنظیمات اولیه", "Basics"),
@@ -507,6 +507,14 @@ export default function Builder({
 function Preview({ d, close }: { d: Draft; close: () => void }) {
   const [i, set] = useState(-1),
     [answers, write] = useState<Record<number, string>>({});
+  const following = d.questions[i + 1];
+  const next = following?.when && answers[i] !== following.when ? i + 2 : i + 1;
+  const previous =
+    i > 0 &&
+    d.questions[i - 1].when &&
+    answers[i - 2] !== d.questions[i - 1].when
+      ? i - 2
+      : i - 1;
   return (
     <div className="stack">
       <div className="between">
@@ -529,14 +537,14 @@ function Preview({ d, close }: { d: Draft; close: () => void }) {
       )}
       <div className="between">
         {i >= 0 && (
-          <button onClick={() => set(i - 1)}>{t("قبلی", "Previous")}</button>
+          <button onClick={() => set(previous)}>{t("قبلی", "Previous")}</button>
         )}
         <button
-          onClick={() => (i + 1 === d.questions.length ? close() : set(i + 1))}
+          onClick={() => (next >= d.questions.length ? close() : set(next))}
         >
           {i < 0
             ? t("شروع پیش‌نمایش", "Start preview")
-            : i + 1 === d.questions.length
+            : next >= d.questions.length
               ? t("پایان", "Finish")
               : t("بعدی", "Next")}
         </button>
