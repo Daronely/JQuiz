@@ -1,0 +1,5 @@
+apps/web/next-env.d.ts
+pnpm-lock.yaml
+apps/web/out
+apps/web/.next
+test-results

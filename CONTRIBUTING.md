@@ -1,0 +1,1 @@
+Use Node 24, pnpm 10.33 and PHP 8.3. Follow README for local setup. Keep shared types strict, text bilingual and layouts usable at 320 pixels. Include unit and browser coverage for behavior changes. Run pnpm build, pnpm check, pnpm test and pnpm e2e. Never commit production data or secrets.

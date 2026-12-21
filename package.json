@@ -1,0 +1,39 @@
+{
+  "name": "jquiz",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "build": "next build apps/web --webpack && sh apps/hosting/build.sh",
+    "check": "tsc -p apps/web --noEmit && eslint apps/web/app packages tests",
+    "test": "vitest run tests/unit.test.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/vazirmatn": "^5.3.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "exceljs": "^4.4.0",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@prettier/plugin-php": "^0.26.0",
+    "@types/katex": "^0.16.8",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

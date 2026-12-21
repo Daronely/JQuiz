@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    ports: ["127.0.0.1:3000:80"]
+    volumes: ["data:/data"]
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_KEY: ${ADMIN_KEY:-}
+    restart: unless-stopped
+volumes:
+  data:

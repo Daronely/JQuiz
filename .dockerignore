@@ -1,0 +1,9 @@
+.git
+.env*
+**/node_modules
+**/.next
+**/out
+**/*.tsbuildinfo
+test-results
+.local-data/
+!apps/web/out

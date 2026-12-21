@@ -1,0 +1,461 @@
+import { csvCell, median } from "../../../packages/exam-engine";
+import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  api,
+  Attempt,
+  Exam,
+  link,
+  now,
+  warn,
+  notify,
+  percent,
+  total,
+  score,
+} from "../../../packages/shared";
+import { t, num, label, date } from "../../../packages/i18n";
+import { Input, readable } from "./common";
+function download(data: string, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+export default function Report({
+  exam: e,
+  refresh,
+  back,
+}: {
+  exam: Exam;
+  refresh: () => void;
+  back: () => void;
+}) {
+  const [rows, set] = useState<Attempt[]>([]),
+    [detail, open] = useState<Attempt>(),
+    [search, find] = useState(""),
+    [invite, show] = useState(""),
+    [term, filter] = useState("");
+  const id = e.id,
+    url = link(e.slug) + (invite ? "?invite=" + invite : "");
+  function load() {
+    api<Attempt[]>("report", { id }).then(set).catch(warn);
+  }
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 6000);
+    return () => clearInterval(timer);
+  }, [id]);
+  function act(op: string, p: object = {}) {
+    api(op, { id, ...p })
+      .then(() => {
+        load();
+        refresh();
+        notify(t("انجام شد", "Done"));
+      })
+      .catch(warn);
+  }
+  function manage(a: Attempt, action: string, p: object = {}) {
+    act("manage", { attempt: a.id, action, ...p });
+  }
+  const done = rows.filter((a) => a.state === "done"),
+    graded = done.filter((a) => a.grades.every((g) => g.score !== null)),
+    scores = graded.map(percent).sort((a, b) => a - b),
+    n = scores.length;
+  const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+  const table = [
+    ["Participant", "Status", "Score", "Total", "Percent", "Flag"],
+    ...rows.map((a) => [
+      a.person.join(" / "),
+      a.state,
+      score(a),
+      total(a),
+      a.state === "done" ? percent(a) : "",
+      a.flag,
+    ]),
+  ];
+  const csv = () =>
+    download(
+      "\uFEFF" + table.map((row) => row.map(csvCell).join(",")).join("\r\n"),
+      "results.csv",
+    );
+  async function xlsx() {
+    const Excel = await import("exceljs");
+    const book = new Excel.Workbook();
+    const sheet = book.addWorksheet("JQuiz");
+    sheet.addRows(table);
+    const blob = new Blob([await book.xlsx.writeBuffer()]);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "results.xlsx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const a = detail;
+  if (a)
+    return (
+      <div className="stack">
+        <div className="between">
+          <h2>{a.person.join(" · ")}</h2>
+          <button onClick={() => open(undefined)}>{t("بازگشت", "Back")}</button>
+        </div>
+        {a.fields.map((f, i) => (
+          <p key={i}>
+            {f.label} · {a.person[i]}
+          </p>
+        ))}
+        {a.questions.map((q, i) => (
+          <div className="panel stack" key={i}>
+            <b>
+              {q.title} · {num(q.score)}
+            </b>
+            <p>
+              {q.type === "file" && a.answers[i] ? (
+                <button
+                  onClick={() =>
+                    api<{ mime: string; content: string }>("file", {
+                      id,
+                      file: a.answers[i],
+                    })
+                      .then((f) => {
+                        const anchor = document.createElement("a");
+                        anchor.download = "answer." + f.mime.split("/")[1];
+                        anchor.href = "data:" + f.mime + ";base64," + f.content;
+                        anchor.click();
+                      })
+                      .catch(warn)
+                  }
+                >
+                  {t("دانلود پاسخ", "Download answer")}
+                </button>
+              ) : (
+                readable(q, a.answers[i]) || "—"
+              )}
+            </p>
+            <small>
+              {t("کلید", "Key")} · {readable(q, q.key)} {q.rubric}
+            </small>
+            {a.grades[i] && (
+              <div className="grid2">
+                <Input
+                  type="number"
+                  name={t("نمره", "Score")}
+                  value={String(a.grades[i].score ?? "")}
+                  on={(v) =>
+                    open({
+                      ...a,
+                      grades: a.grades.map((g, j) =>
+                        i === j ? { ...g, score: v === "" ? null : +v } : g,
+                      ),
+                    })
+                  }
+                />
+                <Input
+                  name={t("بازخورد", "Feedback")}
+                  value={a.grades[i].feedback}
+                  on={(feedback) =>
+                    open({
+                      ...a,
+                      grades: a.grades.map((g, j) =>
+                        i === j ? { ...g, feedback } : g,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            )}
+          </div>
+        ))}
+        {a.state === "done" && (
+          <button
+            className="primary"
+            onClick={() =>
+              api("manage", {
+                id,
+                attempt: a.id,
+                action: "grade",
+                grades: a.grades,
+              })
+                .then(() => {
+                  open(undefined);
+                  load();
+                })
+                .catch(warn)
+            }
+          >
+            {t("ثبت نمره", "Save grade")}
+          </button>
+        )}
+        <h3>JQuiz Guard</h3>
+        <Input
+          name={t("جستجوی رویداد", "Search events")}
+          value={term}
+          on={filter}
+        />
+        {a.events
+          .filter((x) => (x.kind + label(x.kind) + x.action).includes(term))
+          .map((x, i) => (
+            <div className="between" key={i}>
+              <span>{label(x.kind)}</span>
+              {date(x.stamp)} · {label(x.action)}
+            </div>
+          ))}
+        <button
+          onClick={() => {
+            if (confirm(t("اطلاعات حذف شود؟", "Erase participant data?"))) {
+              manage(a, "erase");
+              open(undefined);
+            }
+          }}
+        >
+          {t("حذف شرکت‌کننده", "Erase participant")}
+        </button>
+      </div>
+    );
+  return (
+    <div className="stack">
+      <div className="between">
+        <h2>{e.draft.title}</h2>
+        <button onClick={back}>{t("آزمون‌های من", "My exams")}</button>
+      </div>
+      <div className="panel between">
+        <div className="stack grow">
+          <b>
+            {t("لینک شرکت در آزمون", "Exam link")} · v{e.version}
+          </b>
+          <input
+            aria-label="Exam link"
+            value={url}
+            readOnly
+            dir="ltr"
+            onFocus={(e) => e.target.select()}
+          />
+          <div className="row">
+            <button
+              className="primary"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(url)
+                  .then(() => notify(t("کپی شد", "Copied")))
+                  .catch(warn)
+              }
+            >
+              {t("کپی لینک", "Copy link")}
+            </button>
+            <button
+              onClick={() =>
+                api<string>("invite", { id }).then(show).catch(warn)
+              }
+            >
+              {t("دعوت یک‌بارمصرف", "Single-use invite")}
+            </button>
+            <button
+              onClick={() => {
+                if (
+                  confirm(
+                    t(
+                      "لینک قبلی و دسترسی نشست‌ها لغو شود؟",
+                      "Revoke link and session access?",
+                    ),
+                  )
+                ) {
+                  show("");
+                  act("rotate");
+                }
+              }}
+            >
+              {t("تعویض لینک", "Rotate link")}
+            </button>
+          </div>
+        </div>
+        <QRCodeSVG value={url} marginSize={3} />
+      </div>
+      <div className="between">
+        <h3>{t("نظارت و نتایج", "Monitor & results")}</h3>
+        <div className="row">
+          <button onClick={() => act("release")}>
+            {e.released
+              ? t("پنهان کردن نتایج", "Hide results")
+              : t("انتشار نتایج", "Release results")}
+          </button>
+          <button
+            onClick={() => {
+              const message = prompt(t("پیام", "Message"));
+              if (message) act("broadcast", { message });
+            }}
+          >
+            {t("پیام همگانی", "Broadcast")}
+          </button>
+          <button onClick={() => xlsx().catch(warn)}>XLSX</button>
+          <button onClick={csv}>CSV</button>
+          <button
+            onClick={() => download(JSON.stringify(rows), "results.json")}
+          >
+            JSON
+          </button>
+          <button onClick={() => window.print()}>PDF</button>
+        </div>
+      </div>
+      <div className="stats">
+        {[
+          rows.length,
+          done.length,
+          rows.filter((x) => x.flag).length,
+          rows.filter((x) => x.state === "active").length,
+          rows.filter((x) => x.state === "waiting").length,
+          rows.filter((x) => x.state !== "done" && now() - x.seen > 20).length,
+        ].map((x, i) => (
+          <div key={i} className="panel">
+            <small>
+              {
+                [
+                  t("کل", "Total"),
+                  label("done"),
+                  label("flag"),
+                  label("active"),
+                  label("waiting"),
+                  label("offline"),
+                ][i]
+              }
+            </small>
+            <h2>{num(x)}</h2>
+          </div>
+        ))}
+      </div>
+      {!!n && (
+        <details className="panel">
+          <summary>{t("تحلیل نتایج", "Analytics")}</summary>
+          {[
+            mean(scores),
+            scores[0],
+            scores[n - 1],
+            median(scores)!,
+            (100 * scores.filter((v) => v >= e.draft.pass).length) / n,
+            (100 * done.length) / rows.length,
+          ].map((x, i) => (
+            <div className="between" key={i}>
+              {
+                [
+                  t("میانگین", "Mean"),
+                  t("کمینه", "Min"),
+                  t("بیشینه", "Max"),
+                  t("میانه", "Median"),
+                  t("قبولی", "Passed"),
+                  t("تکمیل", "Completion"),
+                ][i]
+              }
+              <progress max={100} value={Math.max(0, x)} />
+              {num(x)}%
+            </div>
+          ))}
+          <p>
+            {t("میانگین زمان (ثانیه)", "Mean duration (s)")}{" "}
+            {num(mean(graded.map((x) => x.finished - x.started)))}
+          </p>
+          {e.draft.questions.map((q, i) => {
+            const marks = graded.flatMap((x) =>
+              x.questions.flatMap((p, j) =>
+                p.title === q.title
+                  ? [x.grades[j].score === p.score ? 100 : 0]
+                  : [],
+              ),
+            );
+            return marks.length ? (
+              <p key={i}>
+                {q.title} · {num(mean(marks))}%
+              </p>
+            ) : null;
+          })}
+        </details>
+      )}
+      <input
+        placeholder={t("جستجوی شرکت‌کننده", "Find participant")}
+        value={search}
+        onChange={(e) => find(e.target.value)}
+      />
+      {!rows.length && (
+        <p>{t("هنوز کسی شرکت نکرده است.", "No attempts yet.")}</p>
+      )}
+      {rows
+        .filter((x) => x.person.join(" ").includes(search))
+        .map((x) => (
+          <div key={x.id} className="panel stack">
+            <div className="between">
+              <h3>
+                {x.person.join(" · ") || "—"} {x.flag ? "⚑" : ""}
+              </h3>
+              {label(x.state)} ·{" "}
+              {x.state === "done"
+                ? x.grades.some((g) => g.score === null)
+                  ? t("تصحیح لازم", "Pending")
+                  : num(score(x)) + " / " + num(total(x))
+                : num(Math.max(0, x.deadline - now())) + " s"}
+            </div>
+            <small>
+              {date(x.seen)} ·{" "}
+              {num(Object.values(x.answers).filter(Boolean).length)} /{" "}
+              {num(x.questions.length)} · {num(x.events.length)}{" "}
+              {t("رویداد", "events")} · {label(x.events[0]?.kind || "")}
+            </small>
+            <div className="row">
+              <button className="primary" onClick={() => open(x)}>
+                {t("بررسی", "Review")}
+              </button>
+              {!!x.flag && (
+                <button onClick={() => manage(x, "review")}>
+                  {t("رفع پرچم", "Clear flag")}
+                </button>
+              )}
+              {x.state !== "done" && (
+                <>
+                  <button
+                    onClick={() =>
+                      manage(x, x.state === "active" ? "lock" : "unlock")
+                    }
+                  >
+                    {x.state === "active"
+                      ? label("lock")
+                      : t("آزادسازی", "Unlock")}
+                  </button>
+                  <button onClick={() => manage(x, "extend", { minutes: 5 })}>
+                    +5 min
+                  </button>
+                  <button
+                    onClick={() => {
+                      const message = prompt(t("پیام", "Message"));
+                      if (message) manage(x, "message", { message });
+                    }}
+                  >
+                    {t("پیام", "Message")}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (
+                        confirm(
+                          t(
+                            "دسترسی این نشست برای همیشه لغو شود؟",
+                            "Permanently revoke this session?",
+                          ),
+                        )
+                      )
+                        manage(x, "revoke");
+                    }}
+                  >
+                    {t("لغو نشست", "Revoke session")}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (confirm(t("پایان؟", "End attempt?")))
+                        manage(x, "end");
+                    }}
+                  >
+                    {t("پایان", "End")}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+}

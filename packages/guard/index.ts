@@ -1,0 +1,44 @@
+import type { Rule } from "../shared";
+export const signals = [
+  "hidden",
+  "visible",
+  "blur",
+  "focus",
+  "fullscreen",
+  "copy",
+  "cut",
+  "paste",
+  "contextmenu",
+  "selectstart",
+  "shortcut",
+  "offline",
+  "online",
+  "reload",
+];
+export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
+  const controller = new AbortController();
+  const event = (name: string, e?: Event) => {
+    const r = rules[name];
+    if (!r) return;
+    if (r.prevent && e?.cancelable) e.preventDefault();
+    send(name);
+  };
+  const on = (target: EventTarget, key: string, f: (e: Event) => void) =>
+    target.addEventListener(key, f, { signal: controller.signal });
+  for (const key of ["blur", "focus", "offline", "online"])
+    on(window, key, () => event(key));
+  for (const key of ["copy", "cut", "paste", "contextmenu", "selectstart"])
+    on(document, key, (e) => event(key, e));
+  on(document, "visibilitychange", () =>
+    event(document.hidden ? "hidden" : "visible"),
+  );
+  on(document, "fullscreenchange", () => {
+    if (!document.fullscreenElement) event("fullscreen");
+  });
+  on(document, "keydown", (e) => {
+    const k = e as KeyboardEvent;
+    if ((k.ctrlKey || k.metaKey) && ["p", "s"].includes(k.key.toLowerCase()))
+      event("shortcut", k);
+  });
+  return () => controller.abort();
+}

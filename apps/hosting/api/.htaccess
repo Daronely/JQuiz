@@ -1,0 +1,3 @@
+<FilesMatch "^(?!v1\.php$)">
+Require all denied
+</FilesMatch>
