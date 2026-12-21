@@ -22,6 +22,16 @@ function questions($a)
         [$index, $order] = $i;
         $q = $all[$index];
         $key = explode(",", $q["key"]);
+        if (in_array($q["type"], ["order", "match"], true)) {
+            $positions = array_flip($order);
+            $q["items"] = array_map(fn($k) => $q["items"][$k], $order);
+            $q["key"] = implode(
+                ",",
+                array_map(fn($k) => $positions[(int) $k], $key),
+            );
+            $list[] = $q;
+            continue;
+        }
         $mapped = [];
         foreach ($order as $j => $k) {
             $q["options"][$j] = $all[$index]["options"][$k];
@@ -141,6 +151,55 @@ function cleanExam($d)
     unset($d["password"], $d["whitelist"], $d["questions"]);
     return $d;
 }
+// Only expose the submitted name on this participant's own receipt.
+function participantName($fields, $person)
+{
+    $parts = [];
+    foreach ($fields as $i => $field) {
+        $label = strtolower(trim($field["label"]));
+        $label = preg_replace("/[\s‌_*:：]+/u", "", $label);
+        $value = trim($person[$i] ?? "");
+        if ($value === "") {
+            continue;
+        }
+        if (
+            in_array(
+                $label,
+                [
+                    "نامونامخانوادگی",
+                    "نامکامل",
+                    "نامدانشآموز",
+                    "نامونامخانوادگیدانشآموز",
+                    "fullname",
+                    "studentname",
+                ],
+                true,
+            )
+        ) {
+            return $value;
+        }
+        if (
+            in_array(
+                $label,
+                ["نام", "اسمت", "اسم", "نامکوچک", "name", "firstname"],
+                true,
+            )
+        ) {
+            $parts[0] = $value;
+        }
+        if (
+            in_array(
+                $label,
+                ["فامیلی", "نامخانوادگی", "lastname", "surname", "familyname"],
+                true,
+            )
+        ) {
+            $parts[1] = $value;
+        }
+    }
+    ksort($parts);
+    return implode(" ", $parts);
+}
 function snapshot($a, $e)
 {
     $d = version($a);
@@ -156,6 +215,9 @@ function snapshot($a, $e)
         ]),
     );
     $out["exam"] = cleanExam($d);
+    if ($a["state"] === "done") {
+        $out["displayName"] = participantName($d["fields"], dec($a["person"]));
+    }
     $out["questionDeadline"] =
         one("SELECT deadline FROM step_clock WHERE attempt=?", $a["id"])[
             "deadline"

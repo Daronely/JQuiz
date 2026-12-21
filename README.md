@@ -35,4 +35,4 @@ pnpm e2e
 
 [Deployment and backup](docs/operations.md) · [API](docs/api.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-The day and night illustrations and pixel cat are credited to [Daronely](https://jx3.ir/). See [asset notice](apps/web/public/jx3/NOTICE.txt).
+The JQuiz campus, day and night illustrations and owl mark are original assets for this release. The interface takes its palette from [Daronely](https://jx3.ir/).

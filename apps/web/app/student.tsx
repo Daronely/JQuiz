@@ -43,6 +43,7 @@ export default function Student({
     [i, select] = useState(0),
     [flags, flag] = useState<number[]>([]),
     [saved, status] = useState(true);
+  const [uploads, countUploads] = useState(0);
   const [needs, requireAnswer] = useState<number | null>(null);
   const finalCheck = useRef<HTMLDialogElement>(null);
   const Prev = en ? ChevronLeft : ChevronRight,
@@ -89,6 +90,7 @@ export default function Student({
       rev.current = x.revision || 0;
     }
     if (x.state === "done") {
+      notify("");
       sessionStorage.removeItem(storage + "-flags");
       flag([]);
       sessionStorage.removeItem(storage);
@@ -130,7 +132,8 @@ export default function Student({
       if (x.action) {
         if (["lock", "submit"].includes(x.action))
           accept(await api<Session>("pulse", { slug }));
-        if (x.action === "warn") notify(label("concurrent"));
+        if (x.action === "warn")
+          notify(s?.exam.guard.concurrent?.message || label("concurrent"));
         if (x.action === "confirm") alert(label("concurrent"));
         return;
       }
@@ -220,17 +223,21 @@ export default function Student({
       )
         void sync();
     }, 1000);
+    let listening = true;
     function signal(kind: string, client = Date.now()) {
       if (!navigator.onLine) {
         connect(false);
+        if (kind === "offline" && s?.exam.guard.offline?.action === "warn")
+          notify(s.exam.guard.offline.message || label(kind));
         if (lost.current.length < 100) lost.current.push({ kind, client });
         return;
       }
       api<{ action: string }>("event", { slug, kind, client })
         .then((x) => {
+          if (!listening) return;
           const message = s?.exam.guard[kind]?.message || label(kind);
           if (x.action === "confirm") alert(message);
-          if (x.action === "warn") notify(message);
+          if (x.action === "warn" && kind !== "offline") notify(message);
           if (["lock", "submit"].includes(x.action)) void sync();
         })
         .catch(() => connect(false));
@@ -259,6 +266,7 @@ export default function Student({
       signal("reload");
     }
     return () => {
+      listening = false;
       clearInterval(timer);
       stop();
       window.removeEventListener("online", reconnect);
@@ -376,23 +384,37 @@ export default function Student({
                 <b>{t("قوانین این آزمون", "Exam rules")}</b>
                 <p>
                   {t(
-                    "رویدادهای زیر ثبت می‌شوند. محتوای کلیپ‌بورد خوانده نمی‌شود.",
+                    "موارد زیر ثبت می‌شوند. محتوای کلیپ‌بورد خوانده نمی‌شود.",
                     "The following events are logged. Clipboard content is never read.",
                   )}
                 </p>
-                {Object.entries(d.guard).map(([k, r]) => (
-                  <div key={k} className="guard-line">
-                    <span>{label(k)}</span>
-                    <b>
-                      {r.prevent ? t("ممنوع، ", "blocked, ") : ""}
-                      {label(r.action)}
-                      {r.limit > 1 &&
-                        t(" پس از ", " after ") +
-                          num(r.limit) +
-                          t(" بار", " events")}
-                    </b>
-                  </div>
-                ))}
+                <p>
+                  {Object.entries(d.guard)
+                    .filter(([, r]) => r.prevent)
+                    .map(([k]) => label(k))
+                    .join(t("، ", ", "))}
+                  {Object.values(d.guard).some((r) => r.prevent) &&
+                    t(" مجاز نیست.", " not allowed.")}
+                </p>
+                <details className="disclosure">
+                  <summary>
+                    {t("جزئیات قوانین", "View rules")} ·{" "}
+                    {num(Object.keys(d.guard).length)}
+                  </summary>
+                  {Object.entries(d.guard).map(([k, r]) => (
+                    <div key={k} className="guard-line">
+                      <span>{label(k)}</span>
+                      <b>
+                        {r.prevent ? t("ممنوع، ", "blocked, ") : ""}
+                        {label(r.action)}
+                        {r.limit > 1 &&
+                          t(" پس از ", " after ") +
+                            num(r.limit) +
+                            t(" بار", " events")}
+                      </b>
+                    </div>
+                  ))}
+                </details>
               </div>
             )}
             {d.guard.fullscreen && (
@@ -421,12 +443,19 @@ export default function Student({
     return (
       <div className="panel stack narrow finished">
         <div className="finish-art">
-          <img alt="" src="/jx3/dusk-cat.svg" width="57" height="46" />
+          <img alt="" src="/academy/owl.webp" width="80" height="80" />
           <Sparkles />
           <CircleCheck />
         </div>
         <h2 className="correct">{t("آزمون تحویل شد", "Exam submitted")}</h2>
-        <h3 className="exam-title">{d.title}</h3>
+        {s.displayName && (
+          <h3 className="receipt-name">
+            <bdi>{s.displayName}</bdi>
+          </h3>
+        )}
+        <p className="receipt-title">
+          {t("آزمون", "Exam")} · {d.title}
+        </p>
         {d.completion && <p>{d.completion}</p>}
         {s.grades ? (
           <>
@@ -490,6 +519,7 @@ export default function Student({
       </div>
     );
   async function navigate(j: number) {
+    if (uploads) return;
     if (j === i) return;
     if (d.back && d.skip && !s?.questionDeadline) {
       // Only jump locally if the server already supplied this question and allows free movement.
@@ -551,7 +581,15 @@ export default function Student({
           max={visibleCount}
         />
       </div>
-      <h3 className="exam-title">{d.title}</h3>
+      <div className="lesson">
+        <h3 className="exam-title">{d.title}</h3>
+        {!all && visibleCount > 1 && (
+          <small>
+            {t("سؤال ", "Question ")}
+            {num(i + 1)} {t("از", "of")} {num(visibleCount)}
+          </small>
+        )}
+      </div>
       {!!s.questionDeadline && (
         <div className="notice">
           {t("زمان سؤال", "Question time")} ·{" "}
@@ -560,14 +598,18 @@ export default function Student({
         </div>
       )}
       {s.message && <p className="notice">{s.message}</p>}
-      {!all && (
+      {!all && visibleCount > 1 && (
         <div className="row student-strip">
           {qs.slice(0, visibleCount).map((_, j) => (
             <button
               key={j}
               aria-current={j === i ? "step" : undefined}
               className={j === i ? "primary" : complete(j) ? "chosen" : ""}
-              disabled={busy || (!d.back && (j <= i || j > i + 1 || last))}
+              disabled={
+                busy ||
+                uploads > 0 ||
+                (!d.back && (j <= i || j > i + 1 || last))
+              }
               onClick={() => navigate(j)}
             >
               {num(j + 1)}
@@ -604,6 +646,9 @@ export default function Student({
               <Answer
                 slug={slug}
                 key={j}
+                uploading={(active) =>
+                  countUploads((n) => n + (active ? 1 : -1))
+                }
                 q={q}
                 i={j}
                 v={a[j]}
@@ -664,7 +709,7 @@ export default function Student({
             </button>
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || uploads > 0}
               onClick={async () => {
                 finalCheck.current?.close();
                 wait(true);
@@ -680,16 +725,27 @@ export default function Student({
           </div>
         </div>
       </dialog>
+      {uploads > 0 && (
+        <small role="status">
+          {t(
+            "پس از بارگذاری فایل می‌توانید ادامه دهید.",
+            "Wait for the upload to finish.",
+          )}
+        </small>
+      )}
       <div className="between travel">
         {!all && (
           <>
-            {d.back && (
-              <button disabled={busy || !i} onClick={() => navigate(i - 1)}>
+            {d.back && visibleCount > 1 && (
+              <button
+                disabled={busy || uploads > 0 || !i}
+                onClick={() => navigate(i - 1)}
+              >
                 <Prev />
                 {t("قبلی", "Previous")}
               </button>
             )}
-            {d.review !== false && d.back && (
+            {d.review !== false && d.back && visibleCount > 1 && (
               <button
                 aria-pressed={flags.includes(i)}
                 onClick={() =>
@@ -708,7 +764,7 @@ export default function Student({
             )}
             {!last && (
               <button
-                disabled={busy}
+                disabled={busy || uploads > 0}
                 className="primary"
                 onClick={() => navigate(i + 1)}
               >
@@ -720,7 +776,7 @@ export default function Student({
         )}
         {(all || last) && (
           <button
-            disabled={busy}
+            disabled={busy || uploads > 0}
             className="primary"
             onClick={() => {
               if (missing >= 0) return pointTo(missing);

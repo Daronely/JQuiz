@@ -189,6 +189,13 @@ function validateExam($d)
                     count($q["items"]) <= 100 &&
                     count($q["items"]) >= 2,
             );
+            check(
+                in_array($q["type"], ["order", "match"], true) &&
+                    array_is_list($q["items"]),
+            );
+            if ($q["type"] === "match") {
+                check(count($q["options"]) === count($q["items"]));
+            }
             $keys = explode(",", $q["key"]);
             check(
                 count($keys) === count($q["items"]) &&

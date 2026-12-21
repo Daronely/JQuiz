@@ -49,7 +49,15 @@ export default function Builder({
           ...exam.draft,
           showExplanation: exam.draft.showExplanation ?? exam.draft.showKey,
           guard: { ...exam.draft.guard },
-          questions: exam.draft.questions.map((q) => ({ ...question(), ...q })),
+          questions: exam.draft.questions.map((q) => ({
+            ...question(),
+            ...q,
+            ...(q.type === "image"
+              ? { type: "single" }
+              : q.type === "math"
+                ? { type: "short", title: "$" + q.title + "$" }
+                : {}),
+          })),
         }
       : { ...blank(), questions: [] },
   );
@@ -137,7 +145,7 @@ export default function Builder({
       t("قوانین و نظارت", "JQuiz Guard"),
       t("قوانین آزمون", "Exam rules"),
       t(
-        "یکی از سه حالت را انتخاب کنید. تنظیمات بیشتر اختیاری است.",
+        "سطح نظارت را انتخاب کنید. می‌توانید هر قانون را جداگانه تغییر دهید.",
         "Choose which events to record.",
       ),
       ShieldCheck,
@@ -146,7 +154,7 @@ export default function Builder({
       t("سؤالات", "Questions"),
       t("طراحی سؤالات", "Write questions"),
       t(
-        "سؤال‌ها را خودتان بنویسید یا یک‌جا وارد کنید.",
+        "پاسخ هوش مصنوعی را بچسبانید یا خودتان سؤال بنویسید.",
         "Write questions or import a set.",
       ),
       ListChecks,
@@ -209,6 +217,11 @@ export default function Builder({
         "Check policy thresholds and durations.",
       );
     if (i === 2) {
+      if (hasPaste)
+        return t(
+          "پاسخ هوش مصنوعی را وارد کنید یا متن آن را پاک کنید.",
+          "Import the response or clear the text first.",
+        );
       if (d.questions.some((x) => x.when || x.seconds) && (d.back || d.all))
         return t(
           "برای سؤال شرطی یا زمان‌دار، اجازه بازگشت را در مرحله اول بردارید.",
@@ -217,7 +230,10 @@ export default function Builder({
       if (!d.questions.length)
         return t("دست‌کم یک سؤال اضافه کنید.", "Add at least one question.");
       if (d.sample > d.questions.length || !Number.isInteger(d.sample))
-        return t("تعداد سؤال‌های تصادفی را اصلاح کنید.", "Check sample size.");
+        return t(
+          "در تنظیمات اولیه، تعداد سؤال‌های تصادفی را کمتر کنید یا سؤال بیشتری اضافه کنید.",
+          "Check sample size.",
+        );
       for (const [j, q] of d.questions.entries()) {
         const err = issue(q, d.questions[j - 1]);
         if (err) return t("سؤال ", "Question ") + num(j + 1) + " · " + err;
@@ -239,17 +255,6 @@ export default function Builder({
     return "";
   }
   function go(next: number) {
-    if (
-      hasPaste &&
-      !confirm(
-        t(
-          "پاسخ هوش مصنوعی هنوز وارد آزمون نشده است. متن واردشده کنار گذاشته شود؟",
-          "The AI response has not been applied. Discard it?",
-        ),
-      )
-    )
-      return;
-    paste(false);
     let msg = "";
     for (let i = 0; i < next; i++) {
       msg = invalid(i);
@@ -387,10 +392,27 @@ export default function Builder({
               {problem}
             </div>
           )}
-          <fieldset disabled={busy} className="stack scene" key={step}>
+          <fieldset
+            disabled={busy}
+            className="stack scene questions-stage"
+            hidden={step !== 2}
+          >
+            <Questions
+              {...props}
+              bank={bank}
+              paste={paste}
+              back={() => go(1)}
+            />
+          </fieldset>
+          <fieldset
+            hidden={step === 2}
+            disabled={busy}
+            className="stack scene"
+            key={step}
+          >
             {step === 0 && <Basics {...props} />}
             {step === 1 && <Protection {...props} />}
-            {step === 2 && <Questions {...props} bank={bank} paste={paste} />}
+
             {step === 3 && <Registration {...props} />}
             {step === 4 && (
               <>

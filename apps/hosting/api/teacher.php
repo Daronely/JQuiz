@@ -243,6 +243,7 @@ if ($op === "report") {
         foreach (["person", "answers", "grades"] as $k) {
             $a[$k] = dec($a[$k]);
         }
+        $a["displayName"] = participantName($a["fields"], $a["person"]);
         $a["events"] = timeline($a["id"], $id, true);
     }
     done($rows);

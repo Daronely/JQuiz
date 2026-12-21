@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowDown,
   Check,
@@ -13,8 +13,7 @@ import {
   FileCheck2,
   Clock3,
   Shield,
-  MapPin,
-  Terminal,
+  WandSparkles,
   X,
   ArrowUpRight,
   LoaderCircle,
@@ -29,53 +28,49 @@ import { t, num, date } from "../../../packages/i18n";
 import { readable } from "./common";
 
 export function Desk({ children }: { children: React.ReactNode }) {
-  const [clock, setClock] = useState(""),
-    [heart, pet] = useState(0);
-  useEffect(() => {
-    const format = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Tehran",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const tick = () => setClock(format.format(new Date()));
-    tick();
-    const id = setInterval(tick, 15000);
-    return () => clearInterval(id);
-  }, []);
+  const [heart, pet] = useState(0);
   return (
     <section className="desk">
       <div className="landscape" dir="ltr">
         <div className="art">
           <button
             className="pet"
-            aria-label={t("نوازش گربه", "Pet the cat")}
+            aria-label={t("تشویق جغد", "Cheer the owl")}
             onClick={() => pet((v) => v + 1)}
           >
             {heart > 0 && (
               <i key={heart} aria-hidden>
-                ♥
+                ✦
               </i>
             )}
           </button>
         </div>
-        <div className="tehran">
-          <MapPin />
-          Tehran {clock}
+        <div className="twinkles" aria-hidden="true">
+          <i>✦</i>
+          <i>✧</i>
+          <i>✦</i>
         </div>
       </div>
       <div className="desk-wrap">
         <div className="desk-text">
-          <div className="terminal">
-            <span dir="ltr">
-              <Terminal />
-              JQuiz
-            </span>
-            <i />
-            {t("آزمون‌ساز آنلاین", "Online quiz maker")}
+          <div className="academy-name">
+            <WandSparkles />
+            {t("آزمون‌ساز هوشمند", "Smart quiz maker")}
           </div>
           <h1>
             {t("از متن تا ", "From text to ")}
-            <strong>{t("آزمون", "quiz")}</strong>
+            <strong>
+              {t("آزمون", "quiz")}
+              <svg viewBox="0 0 170 16" aria-hidden>
+                <path
+                  d="M4 13 Q75 -4 166 8 Q115 6 86 13"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </strong>
           </h1>
           <p>
             {t(
@@ -302,9 +297,11 @@ export function Quick({
                   <Shield />
                   {Object.keys(draft.guard).length === 0
                     ? t("بدون نظارت", "No monitoring")
-                    : draft.guard.fullscreen
-                      ? t("نظارت دقیق", "Extended monitoring")
-                      : t("نظارت معمولی", "Standard monitoring")}
+                    : Object.keys(draft.guard).length === 15
+                      ? t("ظالمانه", "Ruthless")
+                      : draft.guard.fullscreen
+                        ? t("نظارت دقیق", "Extended monitoring")
+                        : t("نظارت معمولی", "Standard monitoring")}
                 </span>
               </div>
               <small>
@@ -339,7 +336,7 @@ export function Quick({
                       <b>
                         {num(i + 1)}. {q.title}
                       </b>
-                      {q.options.some(Boolean) && (
+                      {q.type !== "match" && q.options.some(Boolean) && (
                         <p>{q.options.join(" · ")}</p>
                       )}
                       <p>

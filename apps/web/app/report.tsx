@@ -120,7 +120,11 @@ export default function Report({
     return (
       <div className="stack">
         <div className="between">
-          <h2>{a.person.join(" · ")}</h2>
+          <h2 dir="auto">
+            {a.displayName ||
+              a.person.filter(Boolean).join(" · ") ||
+              t("بدون نام", "Anonymous")}
+          </h2>
           <button onClick={() => open(undefined)}>{t("بازگشت", "Back")}</button>
         </div>
         {a.fields.map((f, i) => (
@@ -546,9 +550,28 @@ export default function Report({
         .map((x) => (
           <div key={x.id} className="panel stack">
             <div className="between">
-              <h3>
-                {x.person.join(" · ") || "—"} {x.flag ? "⚑" : ""}
-              </h3>
+              <div>
+                <h3 dir="auto">
+                  {x.displayName ||
+                    x.person.filter(Boolean).join(" · ") ||
+                    t("بدون نام", "Anonymous")}{" "}
+                  {x.flag ? "⚑" : ""}
+                </h3>
+                {x.displayName && x.person.length > 1 && (
+                  <small>
+                    {x.person
+                      .map((v, i) =>
+                        v &&
+                        !x.displayName!.split(" ").includes(v) &&
+                        v !== x.displayName
+                          ? x.fields[i].label + " · " + v
+                          : "",
+                      )
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </small>
+                )}
+              </div>
               {label(x.state)} ·{" "}
               {x.state === "done"
                 ? x.grades.some((g) => g.score === null)

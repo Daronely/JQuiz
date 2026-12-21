@@ -1,5 +1,10 @@
-import { useState, useRef } from "react";
-import { ClipboardCopy, Sparkles, Check, ArrowDownToLine } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import {
+  ClipboardPaste,
+  ClipboardCopy,
+  Check,
+  ArrowDownToLine,
+} from "lucide-react";
 import { aiPrompt, parseQuestions } from "../../../packages/exam-engine/import";
 import { notify, Q } from "../../../packages/shared";
 import { num, t, label } from "../../../packages/i18n";
@@ -47,27 +52,23 @@ export default function AI({
       review([]);
     }
   }
+  const target = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!response.trim()) return;
+    const id = setTimeout(() => validate(response), 220);
+    return () => clearTimeout(id);
+  }, [response]);
   return (
     <section className="panel stack importer">
-      <div className="row">
-        <Sparkles />
-        <h3>{t("ورود سؤال با هوش مصنوعی", "Import with AI")}</h3>
-      </div>
       <div className="ai-step">
         <i>{num(1)}</i>
         <div className="stack">
           <b>
             {t(
-              "پرامپت را به هوش مصنوعی بدهید",
-              "Send the prompt to your AI assistant",
+              "پرامپت را همراه درس یا سؤال‌ها به هوش مصنوعی بدهید.",
+              "Send this prompt and your lesson or questions to your AI.",
             )}
           </b>
-          <p>
-            {t(
-              "این پرامپت را همراه سؤال‌ها یا متن درس به هوش مصنوعی دلخواهتان بدهید. نام و مشخصات دانش‌آموزان را نفرستید.",
-              "Paste this prompt with your questions or lesson into your preferred AI tool. Leave out student information.",
-            )}
-          </p>
           <div className="row">
             <button className="primary" onClick={copy}>
               {copied ? <Check /> : <ClipboardCopy />}
@@ -98,9 +99,13 @@ export default function AI({
               "Paste the full AI response",
             )}
             <textarea
+              ref={target}
               dir="auto"
               spellCheck={false}
-              placeholder={'{"questions": […]}'}
+              placeholder={t(
+                "پاسخ کامل را از ابزار هوش مصنوعی کپی کنید…",
+                "Paste your full AI response…",
+              )}
               value={response}
               onChange={(e) => {
                 write(e.target.value);
@@ -119,10 +124,29 @@ export default function AI({
               {message}
             </div>
           )}
-          {!qs.length && (
-            <button disabled={!response.trim()} onClick={() => validate()}>
-              {t("بررسی و پیش‌نمایش", "Validate and preview")}
+          {!response.trim() ? (
+            <button
+              onClick={async () => {
+                try {
+                  const text = await navigator.clipboard.readText();
+                  if (text.trim()) {
+                    write(text);
+                    validate(text);
+                  } else target.current?.focus();
+                } catch {
+                  target.current?.focus();
+                }
+              }}
+            >
+              <ClipboardPaste />
+              {t("چسباندن پاسخ", "Paste response")}
             </button>
+          ) : (
+            !qs.length && (
+              <button onClick={() => validate()}>
+                {t("بررسی و پیش‌نمایش", "Validate and preview")}
+              </button>
+            )
           )}
         </div>
       </div>
@@ -148,7 +172,7 @@ export default function AI({
                   <b>
                     {num(i + 1)}. {q.title}
                   </b>
-                  {q.key && q.options.some(Boolean) && (
+                  {q.key && q.type !== "match" && q.options.some(Boolean) && (
                     <ol>
                       {q.options.map((o, j) => (
                         <li

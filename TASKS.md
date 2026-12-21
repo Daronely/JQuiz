@@ -37,3 +37,11 @@
 - [x] Validate configuration, optional form, Guard and answer keys, publish once and return the link.
 - [x] Simplify the manual editor, theme, signup, learner navigation and results. Link verified developer profiles.
 - [x] Test real clipboard input, existing workflows, failed imports, publishing, reconnects and phone layouts.
+
+## Exam usability follow-up
+
+- [x] Reproduce the student receipt and verify the submitted name in both roles.
+- [x] Keep question import open by default, preserve work when moving between steps and put ordering with exam settings.
+- [x] Add a preset for all Guard signals with immediate warnings and clear explanations.
+- [x] Differentiate question controls, simplify keys and test every visible type.
+- [x] Apply original JQuiz artwork and verify the hosted release.

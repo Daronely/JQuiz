@@ -3,7 +3,7 @@ export function Social() {
   return (
     <div dir="ltr" className="profiles">
       <a href="https://jx3.ir/" rel="noopener noreferrer" target="_blank">
-        <img src="/jx3/dusk-cat.svg" width="30" height="24" alt="" />
+        <img src="/academy/owl.webp" width="30" height="24" alt="" />
         Daronely
       </a>
       <a

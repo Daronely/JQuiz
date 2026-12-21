@@ -1,6 +1,7 @@
+import { SortAnswer, CodeAnswer, FileAnswer } from "./structured";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { api, warn, Field, Q } from "../../../packages/shared";
+import { Field, Q } from "../../../packages/shared";
 import { t, num, label } from "../../../packages/i18n";
 export function Input({
   name,
@@ -150,7 +151,7 @@ export function Fields({ fields }: { fields: Field[] }) {
 }
 export const choice = (q: Q) =>
   ["boolean", "single", "multi", "image"].includes(q.type);
-function rich(text: string) {
+export function rich(text: string) {
   return text.split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g).map((part, i) =>
     part.startsWith("**") ? (
       <strong key={i}>{part.slice(2, -2)}</strong>
@@ -178,7 +179,9 @@ export function Answer({
   v = "",
   on,
   slug,
+  uploading,
 }: {
+  uploading?: (busy: boolean) => void;
   slug?: string;
   q: Q;
   i: number;
@@ -197,7 +200,18 @@ export function Answer({
         </small>
       </div>
       <h3>
-        {q.type === "math" ? (
+        {q.type === "blank" ? (
+          <span className="gap-sentence">
+            {rich(q.title.split("___")[0])}{" "}
+            <input
+              aria-label={t("جای خالی", "Missing word")}
+              placeholder="…"
+              value={v}
+              onChange={(e) => on(e.target.value)}
+            />{" "}
+            {rich(q.title.split("___").slice(1).join("___"))}
+          </span>
+        ) : q.type === "math" ? (
           <span
             dir="ltr"
             dangerouslySetInnerHTML={{
@@ -230,39 +244,42 @@ export function Answer({
         ) : (
           <img src={q.media} alt={q.description} />
         ))}
-      {q.type === "file" ? (
+      {q.type === "blank" ? null : q.type === "order" && q.items?.length ? (
+        <SortAnswer q={q} v={v} on={on} />
+      ) : q.type === "code" ? (
+        <CodeAnswer value={v} on={on} />
+      ) : q.type === "number" ? (
         <label>
-          {v ? t("فایل بارگذاری شد", "Uploaded") : "PDF / JPG / PNG · 500 KB"}
+          {t("پاسخ عددی", "Numeric answer")}
           <input
-            type="file"
-            disabled={!slug}
-            accept="image/jpeg,image/png,application/pdf"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              if (f.size > 512000) return warn(Error("invalid"));
-              const r = new FileReader();
-              r.onload = () =>
-                api<string>("upload", {
-                  slug,
-                  question: i,
-                  base64: String(r.result).split(",")[1],
-                })
-                  .then(on)
-                  .catch(warn);
-              r.readAsDataURL(f);
-            }}
+            dir="ltr"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={v}
+            onChange={(e) =>
+              on(
+                e.target.value
+                  .replace(/[^0-9۰-۹٠-٩.+−٫-]/g, "")
+                  .replace("−", "-"),
+              )
+            }
           />
         </label>
-      ) : q.items?.length && ["order", "match"].includes(q.type) ? (
-        <div className="stack">
+      ) : q.type === "file" ? (
+        <FileAnswer
+          slug={slug}
+          index={i}
+          value={v}
+          on={on}
+          uploading={uploading}
+        />
+      ) : q.items?.length && q.type === "match" ? (
+        <div className="stack match-board">
           {q.items.map((_, j) => {
             const a = v ? v.split(",") : Array(q.items.length).fill("");
             return (
               <label key={j}>
-                {q.type === "match"
-                  ? q.options[j]
-                  : t("جایگاه ", "Position ") + num(j + 1)}
+                {q.options[j]}
                 <select
                   value={a[j] || ""}
                   onChange={(e) => {
@@ -324,13 +341,7 @@ export function Answer({
           name={t("پاسخ شما", "Your answer")}
           value={v}
           on={on}
-          type={
-            ["essay", "code"].includes(q.type)
-              ? "area"
-              : q.type === "number"
-                ? "number"
-                : "text"
-          }
+          type={q.type === "essay" ? "area" : "text"}
         />
       )}
     </section>
@@ -341,8 +352,12 @@ export function readable(q: Q, v: string) {
   if (q.items?.length && v)
     return v
       .split(",")
-      .map((x) => (x === "" ? "—" : q.items[+x]))
-      .join("، ");
+      .map(
+        (x, j) =>
+          (q.type === "match" ? q.options[j] + " ← " : "") +
+          (x === "" ? "—" : q.items[+x]),
+      )
+      .join(q.type === "match" ? "\n" : "، ");
   return choice(q) && v
     ? v
         .split(",")

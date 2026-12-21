@@ -1523,10 +1523,10 @@ progress {
   }
 }
 /* A nested import workflow has its own confirmation and cancel controls. */
-.stage:has(.importer) .stage-foot {
+.stage:has(.questions-stage:not([hidden]) .importer) .stage-foot {
   display: none;
 }
-.stage:has(.importer) {
+.stage:has(.questions-stage:not([hidden]) .importer) {
   padding-bottom: 36px;
 }
 .import-preview li {

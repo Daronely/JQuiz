@@ -123,6 +123,7 @@ export type Attempt = {
   cursor: number;
   message: string;
   person: string[];
+  displayName?: string;
   fields: Field[];
   questions: Q[];
   answers: Record<number, string>;

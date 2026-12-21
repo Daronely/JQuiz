@@ -180,18 +180,25 @@ if ($op === "access" || $op === "join") {
     if ($d["sample"]) {
         $layout = array_slice($layout, 0, $d["sample"]);
     }
-    if ($d["shuffleOptions"] ?? false) {
-        foreach ($layout as &$index) {
-            $q = $d["questions"][$index];
-            if (!in_array($q["type"], ["single", "multi", "image"])) {
-                continue;
-            }
+    foreach ($layout as &$index) {
+        $q = $d["questions"][$index];
+        if (
+            in_array($q["type"], ["order", "match"], true) &&
+            !empty($q["items"])
+        ) {
+            $order = array_keys($q["items"]);
+        } elseif (
+            !empty($d["shuffleOptions"]) &&
+            in_array($q["type"], ["single", "multi", "image"], true)
+        ) {
             $order = array_keys($q["options"]);
-            shuffle($order);
-            $index = [$index, $order];
+        } else {
+            continue;
         }
-        unset($index);
+        shuffle($order);
+        $index = [$index, $order];
     }
+    unset($index);
     $id = token();
     $secret = token();
     $start = max($now, $d["start"]);

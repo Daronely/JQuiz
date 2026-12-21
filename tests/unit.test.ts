@@ -110,3 +110,53 @@ test("unsafe or malformed generated settings cannot publish", () => {
       parseExam(JSON.stringify({ ...exampleExam(), settings: bad })),
     ).toThrow();
 });
+import { strictest } from "../packages/exam-engine/presets";
+import { signals } from "../packages/guard";
+test("ruthless is opt-in and warns on the first instance of all supported signals", () => {
+  const guard = strictest();
+  expect(Object.keys(guard)).toEqual([...signals]);
+  expect(Object.values(guard).filter((r) => r.prevent)).toHaveLength(6);
+  for (const rule of Object.values(guard)) {
+    expect(rule.action).toBe("warn");
+    expect(rule.limit).toBe(1);
+    expect(rule.message.length).toBeGreaterThan(5);
+  }
+  const example = exampleExam();
+  expect(
+    parseExam(
+      JSON.stringify({
+        ...example,
+        settings: { ...example.settings, guard: "ruthless" },
+      }),
+    ).guard,
+  ).toEqual(guard);
+});
+test("AI imports each structured answer without exposing keys in the question", () => {
+  const items = ["a", "b"];
+  const set = [
+    { type: "match", question: "M", items, options: ["1", "2"] },
+    { type: "order", question: "O", items },
+    { type: "blank", question: "Fill ___", answer: "yes" },
+    { type: "code", question: "Code" },
+    { type: "file", question: "PDF" },
+  ];
+  for (const prompt of [fullPrompt(), aiPrompt()])
+    expect(prompt).toContain("match");
+  const text = JSON.stringify({ ...exampleExam(), questions: set });
+  expect(parseExam(text).questions.map((q) => q.key)).toEqual([
+    "0,1",
+    "0,1",
+    "yes",
+    "",
+    "",
+  ]);
+  expect(parseQuestions(text)[0].items).toEqual(items);
+  for (const invalid of [
+    { items: ["a", "a"] },
+    { options: ["a", "b", "c"] },
+    { answer: [1, 0] },
+  ])
+    expect(() =>
+      parseQuestions(JSON.stringify([{ ...set[0], ...invalid }])),
+    ).toThrow();
+});

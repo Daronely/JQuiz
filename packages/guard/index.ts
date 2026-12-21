@@ -21,6 +21,21 @@ export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
   const event = (name: string, e?: Event) => {
     const r = rules[name];
     if (!r) return;
+    if (name === "selectstart") {
+      // Chrome also dispatches selectstart from text nodes inside controls.
+      const target = e?.target;
+      const element =
+        target instanceof Element
+          ? target
+          : target instanceof Node
+            ? target.parentElement
+            : null;
+      if (
+        !element?.closest(".answer-card") ||
+        element.closest("input,textarea,select,button,[contenteditable=true]")
+      )
+        return;
+    }
     if (r.prevent && e?.cancelable) e.preventDefault();
     send(name);
   };

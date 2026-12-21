@@ -21,15 +21,21 @@ export const template = {
     { type: "essay", question: "یک کاربرد ضرب را توضیح دهید.", score: 2 },
   ],
 };
+export const structuredPrompt = () =>
+  t(
+    "برای blank یک ___ در متن بگذار و جواب دقیق را در answer بنویس. برای order آرایهٔ items شامل ۲ تا ۱۰ مورد به ترتیب درست باشد. برای match در options عبارت‌ها و در items پاسخ‌های متناظر را با همان ترتیب بنویس. موارد هر ستون باید متفاوت باشند. سایت خودش ترتیب را تغییر می‌دهد. برای پاسخ کدنویسی code و برای ارسال تصویر یا PDF از file استفاده کن. برای order و match و code و file فیلد answer را ننویس.",
+    "For blank use one ___ and the exact answer. For order use items in correct order (2–10 entries). For match put prompts in options and corresponding answers in items, in matching order. Each list must have unique entries. JQuiz shuffles them. Use code for a code response, file for an image or PDF. Omit answer for order, match, code and file.",
+  );
 export function aiPrompt() {
   return (
     t(
       `سؤال‌های من را برای ورود به JQuiz آماده کن. اگر متن درس داده‌ام از آن سؤال بساز، اگر سؤال داده‌ام ترتیب، متن، گزینه‌ها و نمره‌ها را حفظ کن. فقط یک شیء JSON معتبر بده، بدون مارک‌داون یا متن اضافه. نمونهٔ ساختار را در خروجی تکرار نکن.
 کلید questions یک آرایه است. هر سؤال شامل question (متن)، type و score (عدد مثبت، پیش‌فرض ۱) است. explanation توضیح اختیاری پاسخ است.
 برای تستی تک‌پاسخی type را single و options را آرایهٔ ۲ تا ۱۰ گزینهٔ متفاوت بنویس. answer شمارهٔ گزینهٔ درست است و از ۱ شروع می‌شود. برای چندپاسخی multi بنویس و answer را آرایه‌ای از شماره‌ها بده. برای درست/نادرست boolean و options برابر ["درست","نادرست"] و answer برابر 1 یا 2 باشد. برای پاسخ کوتاه short و برای عددی number، پاسخ دقیق را در answer بنویس. برای تشریحی essay بنویس و answer را حذف کن. اگر کلید تستی داده نشده، پاسخ را با دقت محاسبه و بازبینی کن. پاسخ را در صورت سؤال یا متن گزینه مشخص نکن. اعداد JSON را انگلیسی بنویس.
+${structuredPrompt()}
 نمونهٔ ساختار:`,
       `Prepare my questions for JQuiz. If I supply a lesson, write questions based on it. If I supply questions, preserve the wording, options, order and points. Return only valid JSON with a questions array. No Markdown or comments. Do not copy the example.
-Each entry has question, type, positive numeric score (default 1) and optional explanation. For single, include 2 to 10 distinct options and the ONE-BASED correct option number as answer. For multi, answer is an array of one-based indices. For boolean, options must be ["True","False"] and answer 1 or 2. For short or number, provide the exact answer. For essay omit answer. Check all keys carefully and never mark answers inside student-visible text. Example structure:`,
+Each entry has question, type, positive numeric score (default 1) and optional explanation. For single, include 2 to 10 distinct options and the ONE-BASED correct option number as answer. For multi, answer is an array of one-based indices. For boolean, options must be ["True","False"] and answer 1 or 2. For short or number, provide the exact answer. For essay omit answer. Check all keys carefully and never mark answers inside student-visible text. ${structuredPrompt()} Example structure:`,
     ) +
     "\n" +
     JSON.stringify(template, null, 2) +
@@ -49,8 +55,17 @@ const item = z.object({
     "number",
     "essay",
     "blank",
+    "order",
+    "match",
+    "code",
+    "file",
   ]),
   question: z.string().trim().min(1).max(5000),
+  items: z
+    .array(z.union([z.string(), z.number()]))
+    .min(2)
+    .max(10)
+    .optional(),
   options: z
     .array(z.union([z.string(), z.number()]))
     .max(10)
@@ -168,7 +183,36 @@ export function questionList(parsed: unknown): Q[] {
           "Answer indices must start at 1 and fit the options.",
         );
       q.key = key.join(",");
-    } else if (type !== "essay") {
+    } else if (type === "order" || type === "match") {
+      const list = (a?: (string | number)[]) => {
+        const values = (a ?? []).map((x) => String(x).trim());
+        if (
+          values.length < 2 ||
+          new Set(values).size !== values.length ||
+          values.some((x) => !x || x.length > 2000)
+        )
+          throw problem(
+            "هر فهرست باید دست‌کم دو مورد متفاوت داشته باشد.",
+            "Each list needs at least two distinct entries.",
+          );
+        return values;
+      };
+      q.items = list(res.data.items);
+      q.options = type === "match" ? list(options) : [];
+      if (type === "match" && q.items.length !== q.options.length)
+        throw problem(
+          "تعداد عبارت‌ها و پاسخ‌ها برابر نیست.",
+          "Prompts and answers must have the same length.",
+        );
+      if (answer !== undefined)
+        throw problem(
+          "برای این نوع، موارد را به ترتیب درست بنویسید و answer را حذف کنید.",
+          "Supply items in the correct order and omit answer.",
+        );
+      q.key = q.items.map((_, j) => j).join(",");
+    } else if (!["essay", "code", "file"].includes(type)) {
+      if (type === "blank" && title.split("___").length > 2)
+        throw problem("فقط یک جای خالی بگذارید.", "Use a single blank.");
       if (
         answer == null ||
         Array.isArray(answer) ||

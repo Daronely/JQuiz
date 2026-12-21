@@ -3,7 +3,7 @@ import "@fontsource-variable/vazirmatn";
 import "./style.css";
 import "./desk.css";
 export const metadata = {
-  icons: { icon: "/jx3/dusk-cat.svg" },
+  icons: { icon: "/academy/owl.webp" },
   title: "JQuiz • Your Exam, Your Rules.",
   description: "ساخت و برگزاری آزمون آنلاین | Online exams",
 };

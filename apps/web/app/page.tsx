@@ -272,7 +272,7 @@ export default function Page() {
             }}
             dir="ltr"
           >
-            <img src="/jx3/dusk-cat.svg" width="38" height="31" alt="" />
+            <img src="/academy/owl.webp" width="44" height="44" alt="" />
             JQuiz
           </button>
           {view === "home" && (

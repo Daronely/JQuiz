@@ -5,6 +5,8 @@ import {
   Shield,
   ShieldCheck,
   ShieldPlus,
+  ShieldAlert,
+  Shuffle,
   Trash2,
   ArrowUp,
   ArrowDown,
@@ -184,6 +186,68 @@ export function Basics({ d, change }: Editor) {
             />
           </div>
         </details>
+        <details className="layout-rules">
+          <summary>
+            <Shuffle />
+            {t("چیدمان سؤالات", "Question order")}
+            <small>
+              {d.sample
+                ? num(d.sample) + t(" تصادفی", " sampled")
+                : d.shuffle || d.shuffleOptions
+                  ? t("تصادفی", "Random")
+                  : t("ثابت", "Fixed")}
+            </small>
+            <ChevronDown />
+          </summary>
+          {d.questions.some((q) => !!q.when) ? (
+            <p>
+              {t(
+                "سؤال شرطی دارید. ترتیب سؤال‌ها باید ثابت بماند.",
+                "Conditional questions require a fixed order.",
+              )}
+            </p>
+          ) : (
+            <div className="stack">
+              <Check
+                name={t("ترتیب تصادفی سؤال‌ها", "Shuffle questions")}
+                value={d.shuffle}
+                on={(shuffle) => change({ shuffle })}
+              />
+              <Check
+                name={t("ترتیب تصادفی گزینه‌ها", "Shuffle choices")}
+                value={d.shuffleOptions}
+                on={(shuffleOptions) => change({ shuffleOptions })}
+              />
+              <Check
+                name={t(
+                  "به هر دانش‌آموز فقط بخشی از سؤال‌ها را بده",
+                  "Sample a subset for each student",
+                )}
+                value={d.sample > 0}
+                on={(on) =>
+                  change({
+                    sample: on ? Math.min(5, d.questions.length || 5) : 0,
+                  })
+                }
+              />
+              {!!d.sample && (
+                <>
+                  <N
+                    name={t("تعداد سؤال برای هر نفر", "Questions per student")}
+                    value={d.sample}
+                    min={1}
+                    on={(sample) => change({ sample })}
+                  />
+                  <small>
+                    {t("در مرحلهٔ سؤال‌ها حداقل ", "Add at least ")}
+                    {num(d.sample)}
+                    {t(" سؤال وارد کنید.", " questions in the questions step.")}
+                  </small>
+                </>
+              )}
+            </div>
+          )}
+        </details>
         <details>
           <summary>
             <Settings2 />
@@ -327,8 +391,8 @@ export function Protection({ d, change }: Editor) {
   );
   return (
     <>
-      <div className="presets">
-        {[Shield, ShieldCheck, ShieldPlus].map((Icon, i) => (
+      <div className="presets levels">
+        {[Shield, ShieldCheck, ShieldPlus, ShieldAlert].map((Icon, i) => (
           <button
             key={i}
             aria-pressed={choice === i}
@@ -344,6 +408,7 @@ export function Protection({ d, change }: Editor) {
                   t("بدون نظارت", "Off"),
                   t("معمولی", "Standard"),
                   t("دقیق", "Extended"),
+                  t("ظالمانه", "Ruthless"),
                 ][i]
               }
             </b>
@@ -353,6 +418,7 @@ export function Protection({ d, change }: Editor) {
                   t("بدون ثبت رفتار مرورگر", "No browser monitoring"),
                   t("خروج از صفحه و جای‌گذاری", "Tab changes and paste"),
                   t("تمام‌صفحه و بررسی بیشتر", "Fullscreen and review"),
+                  t("هر ۱۵ قانون با هشدار", "All 15 rules with warnings"),
                 ][i]
               }
             </small>
@@ -368,7 +434,9 @@ export function Protection({ d, change }: Editor) {
               ? t("مناسب آزمون کلاسی", "For a class quiz")
               : choice === 2
                 ? t("مناسب آزمون رسمی", "For a formal exam")
-                : t("قوانین دلخواه شما", "Custom rules")}
+                : choice === 3
+                  ? t("هر ۱۵ قانون روشن است", "All 15 rules enabled")
+                  : t("قوانین دلخواه شما", "Custom rules")}
         </h3>
         <p>
           {choice === 0
@@ -386,10 +454,15 @@ export function Protection({ d, change }: Editor) {
                     "علاوه بر بررسی اتصال، کپی و چسباندن بسته می‌شود. خروج از صفحه، باز کردن هم‌زمان و خروج از تمام‌صفحه ثبت می‌شود.",
                     "Checks connections, tab changes, concurrent sessions and fullscreen exits. Copy and paste are blocked.",
                   )
-                : t(
-                    "فقط مواردی که روشن کرده‌اید ثبت می‌شوند.",
-                    "Only enabled events are logged.",
-                  )}
+                : choice === 3
+                  ? t(
+                      "تغییر صفحه، کپی و چسباندن، میان‌برها، وضعیت اینترنت و ورود هم‌زمان بررسی می‌شوند. از اولین بار هشدار می‌دهیم. آزمون خودکار قفل یا تحویل نمی‌شود.",
+                      "All signals are monitored with first-event warnings. No automatic locking or submission.",
+                    )
+                  : t(
+                      "فقط مواردی که روشن کرده‌اید ثبت می‌شوند.",
+                      "Only enabled events are logged.",
+                    )}
         </p>
         {choice !== 0 && (
           <small>
@@ -415,7 +488,7 @@ export function Protection({ d, change }: Editor) {
                   <Check
                     name={label(k)}
                     value={!!r}
-                    on={(v) => patch(v ? rule() : null)}
+                    on={(v) => patch(v ? rule("warn") : null)}
                   />
                   {r && (
                     <details>

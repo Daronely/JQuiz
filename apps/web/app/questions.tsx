@@ -1,6 +1,8 @@
+import { BodyEditor, PairEditor } from "./structured";
 import { useRef, useState } from "react";
 import {
   Sparkles,
+  ClipboardPaste,
   Library,
   Plus,
   ChevronDown,
@@ -8,20 +10,35 @@ import {
   Trash2,
   ArrowUp,
   ArrowDown,
-  GripVertical,
   Undo2,
   PenLine,
   Check as Tick,
 } from "lucide-react";
-import { question, Q } from "../../../packages/shared";
+import { aiPrompt } from "../../../packages/exam-engine/import";
+import { question, Q, notify } from "../../../packages/shared";
 import { num, t } from "../../../packages/i18n";
-import { Input, Select, Check, N, choice, readable } from "./common";
+import { Input, Select, Check, N, choice, readable, rich } from "./common";
 import type { Editor } from "./builder";
 import AI from "./ai";
 export function issue(q: Q, prior?: Q) {
   if (!q.title.trim()) return t("متن سؤال را بنویسید.", "Enter question text.");
   if (q.score < 0.01 || q.score > 100000)
     return t("نمره را بررسی کنید.", "Check points.");
+  if (q.media && !/^https:\/\/[^\s]+$/.test(q.media))
+    return t("لینک فایل باید با https شروع شود.", "Use an HTTPS media URL.");
+  if (q.type === "blank" && q.title.split("___").length > 2)
+    return t(
+      "در هر سؤال فقط یک جای خالی بگذارید.",
+      "Use one blank per question.",
+    );
+  if (
+    q.type === "number" &&
+    q.key &&
+    !/^[+-]?(?:[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]*)?|[.٫][0-9۰-۹٠-٩]+)$/.test(
+      q.key.trim(),
+    )
+  )
+    return t("کلید پاسخ باید عدد باشد.", "The key must be numeric.");
   if (choice(q)) {
     if (
       q.options.some((o) => !o.trim()) ||
@@ -55,16 +72,18 @@ export function issue(q: Q, prior?: Q) {
     q.items.length &&
     (q.items.length < 2 ||
       q.items.some((x) => !x.trim()) ||
+      new Set(q.items.map((x) => x.trim())).size !== q.items.length ||
       q.key.split(",").length !== q.items.length ||
       new Set(q.key.split(",")).size !== q.items.length ||
       q.key.split(",").some((x) => !x || !q.items[+x]) ||
       (q.type === "match" &&
         (q.options.length !== q.items.length ||
+          new Set(q.options.map((x) => x.trim())).size !== q.options.length ||
           q.options.some((x) => !x.trim()))))
   )
     return t(
-      "فهرست و ترتیب صحیح را تکمیل کنید.",
-      "Complete items and answer order.",
+      "همهٔ ردیف‌ها را پر کنید. عبارت‌ها و پاسخ‌ها نباید تکراری باشند.",
+      "Add distinct items and answers to each row.",
     );
   return "";
 }
@@ -73,10 +92,11 @@ export default function Questions({
   change,
   bank,
   paste,
-}: Editor & { bank: Q[]; paste: (v: boolean) => void }) {
+  back,
+}: Editor & { bank: Q[]; paste: (v: boolean) => void; back: () => void }) {
   const qs = d.questions,
     [selected, pick] = useState(0),
-    [mode, modeTo] = useState(qs.length ? "editor" : "new"),
+    [mode, modeTo] = useState(qs.length ? "editor" : "ai"),
     [before, remember] = useState<Q[] | null>(null),
     [search, find] = useState("");
   const [buffer, write] = useState("");
@@ -91,9 +111,9 @@ export default function Questions({
   }
   function replace(questions: Q[], index: number) {
     remember(qs);
-    change({ questions, sample: Math.min(d.sample, questions.length) });
+    change({ questions });
     pick(Math.max(index, 0));
-    modeTo(questions.length ? "editor" : "new");
+    modeTo(questions.length ? "editor" : "ai");
     center();
   }
   function update(p: Partial<Q>) {
@@ -108,6 +128,9 @@ export default function Questions({
     replace(next, j);
   }
   function append(x: Q) {
+    if (x.type === "image") x = { ...x, type: "single" };
+    if (x.type === "math")
+      x = { ...x, type: "short", title: "$" + x.title + "$" };
     if (
       buffer &&
       !confirm(
@@ -129,20 +152,23 @@ export default function Questions({
       return;
     write("");
     paste(false);
-    modeTo(value === mode ? "editor" : value);
+    modeTo(value === mode && qs.length ? "editor" : value);
   }
-  const advanced = qs.some((x) => x.when || x.seconds),
-    conditional = qs.some((x) => x.when);
   return (
     <>
-      <div className={"methods " + (!qs.length ? "start" : "")}>
+      <div className="methods entry-methods">
         <button disabled={qs.length >= 150} onClick={() => append(question())}>
           {qs.length ? <Plus /> : <PenLine />}
           {qs.length
             ? t("افزودن سؤال", "Add question")
             : t("نوشتن دستی", "Write manually")}
         </button>
-        <button aria-pressed={mode === "ai"} onClick={() => switchMode("ai")}>
+        <button
+          aria-pressed={mode === "ai"}
+          onClick={() => {
+            if (mode !== "ai") switchMode("ai");
+          }}
+        >
           <Sparkles />
           {t("هوش مصنوعی", "AI import")}
         </button>
@@ -154,13 +180,49 @@ export default function Questions({
           {t("بانک سؤال", "Question bank")}
         </button>
       </div>
+      {mode === "editor" && qs.length > 0 && (
+        <div className="row fast-import">
+          <button
+            className="flat"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(aiPrompt());
+                notify(t("پرامپت کپی شد", "Prompt copied"));
+              } catch {
+                switchMode("ai");
+              }
+            }}
+          >
+            <Sparkles />
+            {t("کپی پرامپت", "Copy prompt")}
+          </button>
+          <button
+            className="flat"
+            onClick={async () => {
+              switchMode("ai");
+              try {
+                const text = await navigator.clipboard.readText();
+                if (text.trim()) {
+                  write(text);
+                  paste(true);
+                }
+              } catch {
+                notify(t("پاسخ را داخل کادر بچسبانید.", "Paste into the box."));
+              }
+            }}
+          >
+            <ClipboardPaste />
+            {t("چسباندن پاسخ", "Paste response")}
+          </button>
+        </div>
+      )}
       {mode === "ai" ? (
         <>
           <AI
             response={buffer}
             write={(val) => {
               write(val);
-              paste(!!val);
+              paste(!!val.trim());
             }}
             existing={qs.length}
             apply={(list, append) => {
@@ -169,26 +231,33 @@ export default function Questions({
               replace(append ? [...qs, ...list] : list, append ? qs.length : 0);
             }}
           />
-          <button
-            className="flat"
-            onClick={() => {
-              if (
-                !buffer ||
-                confirm(
-                  t(
-                    "متن واردنشده کنار گذاشته شود؟",
-                    "Discard the unused response?",
-                  ),
-                )
-              ) {
-                write("");
-                paste(false);
-                modeTo(qs.length ? "editor" : "new");
-              }
-            }}
-          >
-            {t("انصراف و بازگشت به سؤال‌ها", "Cancel and return to questions")}
+          <button className="flat" onClick={() => back()}>
+            {t("قبلی", "Back")}
           </button>
+          {(qs.length > 0 || !!buffer) && (
+            <button
+              className="flat"
+              onClick={() => {
+                if (
+                  !buffer ||
+                  confirm(
+                    t(
+                      "متن واردنشده کنار گذاشته شود؟",
+                      "Discard the unused response?",
+                    ),
+                  )
+                ) {
+                  write("");
+                  paste(false);
+                  modeTo(qs.length ? "editor" : "ai");
+                }
+              }}
+            >
+              {qs.length
+                ? t("بازگشت به سؤال‌ها", "Return to questions")
+                : t("پاک کردن پاسخ", "Clear response")}
+            </button>
+          )}
         </>
       ) : mode === "bank" ? (
         <section className="panel stack">
@@ -344,24 +413,28 @@ export default function Questions({
                   "number",
                   "essay",
                   "blank",
-                  "image",
+
                   "code",
                   "order",
                   "match",
                   "file",
-                  "math",
                 ]}
                 on={(type) =>
                   update({
                     type,
-                    key: "",
-                    items: [],
+                    key: ["order", "match"].includes(type) ? "0,1" : "",
+                    items: ["order", "match"].includes(type) ? ["", ""] : [],
+                    partial: false,
                     options:
-                      type === "boolean"
-                        ? [t("درست", "True"), t("نادرست", "False")]
-                        : choice(q) && q.type !== "boolean"
-                          ? q.options
-                          : question().options,
+                      type === "match"
+                        ? ["", ""]
+                        : type === "order"
+                          ? []
+                          : type === "boolean"
+                            ? [t("درست", "True"), t("نادرست", "False")]
+                            : choice(q) && q.type !== "boolean"
+                              ? q.options
+                              : question().options,
                   })
                 }
               />
@@ -371,21 +444,24 @@ export default function Questions({
                 on={(score) => update({ score })}
               />
             </div>
-            <Input
-              name={t("متن سؤال", "Question text")}
-              type="area"
-              value={q.title}
-              on={(title) => update({ title })}
-            />
-            <small>
-              {q.type === "math"
-                ? "LaTeX"
-                : t(
-                    "برای متن پررنگ از **متن** و برای فرمول از $x$ استفاده کنید.",
-                    "Use **bold** or $x$ for math.",
-                  )}
-            </small>
-            {choice(q) ? (
+            <BodyEditor q={q} update={update} render={rich} />
+            {q.type === "boolean" ? (
+              <div className="stack">
+                <b>{t("پاسخ درست کدام است؟", "Which answer is correct?")}</b>
+                <div className="truth-key">
+                  {q.options.map((o, j) => (
+                    <button
+                      key={j}
+                      aria-pressed={q.key === String(j)}
+                      onClick={() => update({ key: String(j) })}
+                    >
+                      {q.key === String(j) && <Tick />}
+                      {o}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : choice(q) ? (
               <>
                 <b>{t("گزینه‌ها", "Choices")}</b>
                 <small>
@@ -466,56 +542,20 @@ export default function Questions({
                 )}
               </>
             ) : ["order", "match"].includes(q.type) ? (
-              <>
-                {q.type === "match" && (
-                  <Input
-                    type="area"
-                    name={t(
-                      "ستون سمت راست، هر سطر یک عبارت",
-                      "Prompts, one per line",
-                    )}
-                    value={q.options.join("\n")}
-                    on={(v) => update({ options: v.split("\n") })}
-                  />
-                )}
-                <Input
-                  type="area"
-                  name={t(
-                    "گزینه‌ها به ترتیب نمایش، هر سطر یکی",
-                    "Items in display order, one per line",
-                  )}
-                  value={q.items.join("\n")}
-                  on={(v) => update({ items: v.split("\n") })}
-                />
-                <Input
-                  name={t(
-                    "ترتیب درست شماره‌ها از ۱، مانند ۲،۳،۱",
-                    "Correct indices starting at 1, e.g. 2,3,1",
-                  )}
-                  value={
-                    q.key
-                      ? q.key
-                          .split(",")
-                          .map((n) => (n === "" ? "" : +n + 1))
-                          .join(",")
-                      : ""
-                  }
-                  on={(v) =>
-                    update({
-                      key: v
-                        .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) % 16))
-                        .split(/[,،]/)
-                        .map((n) => (n.trim() === "" ? "" : +n - 1))
-                        .join(","),
-                    })
-                  }
-                />
-              </>
+              <PairEditor q={q} update={update} />
             ) : !["essay", "code", "file"].includes(q.type) ? (
               <Input
                 name={t(
-                  "پاسخ دقیق (خالی برای تصحیح دستی)",
-                  "Exact answer (leave blank for manual grading)",
+                  q.type === "number"
+                    ? "عدد درست (اختیاری)"
+                    : q.type === "blank"
+                      ? "پاسخ جای خالی"
+                      : "پاسخ دقیق (خالی برای تصحیح دستی)",
+                  q.type === "number"
+                    ? "Correct number (optional)"
+                    : q.type === "blank"
+                      ? "Missing word"
+                      : "Exact answer (leave blank for manual grading)",
                 )}
                 value={q.key}
                 on={(key) => update({ key })}
@@ -523,8 +563,16 @@ export default function Questions({
             ) : (
               <p>
                 {t(
-                  "این سؤال را بعد از آزمون دستی تصحیح می‌کنید.",
-                  "Grade this answer manually after submission.",
+                  q.type === "file"
+                    ? "دانش‌آموز یک تصویر یا PDF تا ۵۰۰ کیلوبایت می‌فرستد. نمره را شما می‌دهید."
+                    : q.type === "code"
+                      ? "پاسخ در ویرایشگر کد نوشته می‌شود. اجرای کد غیرفعال است و شما نمره می‌دهید."
+                      : "پاسخ تشریحی را پس از تحویل نمره دهید.",
+                  q.type === "file"
+                    ? "Students upload one PDF or image up to 500 KB. Grade manually."
+                    : q.type === "code"
+                      ? "Students use a code editor. Review manually without running code."
+                      : "Grade this answer manually after submission.",
                 )}
               </p>
             )}
@@ -543,13 +591,7 @@ export default function Questions({
               </summary>
               <div className="grid2">
                 {(
-                  [
-                    "section",
-                    "description",
-                    "media",
-                    "rubric",
-                    "explanation",
-                  ] as const
+                  ["section", "description", "rubric", "explanation"] as const
                 ).map((k, j) => (
                   <Input
                     key={k}
@@ -557,10 +599,7 @@ export default function Questions({
                       [
                         t("بخش", "Section"),
                         t("توضیح", "Description"),
-                        t(
-                          "لینک HTTPS تصویر، mp3 یا mp4",
-                          "HTTPS image, mp3 or mp4",
-                        ),
+
                         t("راهنمای تصحیح", "Grading rubric"),
                         t("توضیح پاسخ", "Explanation"),
                       ][j]
@@ -675,49 +714,6 @@ export default function Questions({
               )}
             </div>
           </section>
-        )}
-        {!!qs.length && (
-          <details className="panel">
-            <summary>
-              <GripVertical />
-              {t("چیدمان سؤالات", "Ordering and sampling")}
-              <ChevronDown />
-            </summary>
-            {conditional ? (
-              <p>
-                {t(
-                  "برای حفظ شرط، ترتیب ثابت است.",
-                  "Branching keeps a fixed order.",
-                )}
-              </p>
-            ) : (
-              <div className="stack">
-                <Check
-                  name={t("ترتیب تصادفی سؤال‌ها", "Shuffle questions")}
-                  value={d.shuffle}
-                  on={(shuffle) => change({ shuffle })}
-                />
-                <Check
-                  name={t("ترتیب تصادفی گزینه‌ها", "Shuffle choices")}
-                  value={d.shuffleOptions}
-                  on={(shuffleOptions) => change({ shuffleOptions })}
-                />
-                <N
-                  name={t(
-                    "چند سؤال به هر نفر برسد؟ (۰ یعنی همه)",
-                    "Sample size (0 all)",
-                  )}
-                  value={d.sample}
-                  on={(sample) => change({ sample })}
-                />
-              </div>
-            )}
-            {advanced && (
-              <small>
-                {t("مسیر یک‌طرفه است.", "Forward-only navigation.")}
-              </small>
-            )}
-          </details>
         )}
       </div>
     </>

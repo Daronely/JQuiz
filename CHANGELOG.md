@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+New quizzes open directly on the AI prompt, retain the response across steps and keep shuffling in exam settings. Both import paths accept eleven question types. The editor supports ordered lists, matched rows and inline blanks. The server stores each attempt's layout and grades against its own key. File uploads finish before hand-in. An optional Guard preset warns on all 15 signals. Receipts show the student's submitted name separately from the exam title. Original owl illustrations replace the previous background and mascot.
+
 ## 0.3.0
 
 Adds an AI prompt for a complete exam from a lesson, validated settings and optional editing, direct publishing after authentication, and a link-only success page. Repeated create requests within the session reuse a recent receipt. Updates the interface with the JX3 day and night artwork, Daronely profiles, simpler settings and a mobile hand-in review.
