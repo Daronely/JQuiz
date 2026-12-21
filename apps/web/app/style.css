@@ -151,18 +151,6 @@ svg[role="img"],
   gap: 9px;
   padding: 0;
 }
-.brand span {
-  background: #284fce;
-  color: white;
-  border-radius: 12px 12px 4px 12px;
-  padding: 6px;
-  transform: rotate(-7deg);
-}
-.brand svg {
-  stroke-width: 4;
-  width: 24px;
-  height: 24px;
-}
 .links {
   gap: 36px;
   font-weight: 550;
@@ -248,8 +236,7 @@ textarea:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
-.panel,
-.features {
+.panel {
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 20px;
@@ -275,16 +262,13 @@ textarea:focus-visible {
   flex: 1 1 270px;
 }
 .grid2,
-.stats,
-.features,
-.hero {
+.stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
 }
-.stats,
-.features {
+.stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .notice {
@@ -325,7 +309,8 @@ aside {
   color: var(--bg);
   padding: 14px 22px;
   border-radius: 14px;
-  z-index: 5;
+  z-index: 10;
+  pointer-events: none;
   width: max-content;
   max-width: 94vw;
 }
@@ -409,9 +394,6 @@ label.check {
 .brand:hover {
   color: inherit;
 }
-.brand span {
-  border-radius: 11px 11px 3px 11px;
-}
 nav {
   height: 74px;
 }
@@ -434,17 +416,6 @@ nav {
 .view-home nav {
   height: 86px;
 }
-.hero {
-  align-items: center;
-  gap: 6%;
-  padding: 48px 0 84px;
-}
-.intro {
-  display: grid;
-  justify-items: start;
-  gap: 27px;
-}
-.eyebrow,
 .counter {
   font-weight: 680;
   display: flex;
@@ -452,40 +423,6 @@ nav {
   gap: 9px;
   color: var(--accent);
   font-size: 15px;
-}
-.eyebrow span {
-  width: 23px;
-  height: 3px;
-  background: currentColor;
-  border-radius: 4px;
-}
-.intro p {
-  max-width: 470px;
-  font-size: 19px;
-  line-height: 2;
-}
-.intro h1 {
-  font-size: clamp(58px, 6.1vw, 82px);
-  line-height: 1.38;
-  letter-spacing: -0.045em;
-}
-.intro h1 strong {
-  position: relative;
-  font-weight: 930;
-  display: inline-block;
-}
-.intro h1 svg {
-  position: absolute;
-  width: 94%;
-  height: auto;
-  inset-inline-start: 1%;
-  bottom: -6px;
-}
-:lang(en) .intro h1 {
-  line-height: 1.13;
-}
-:lang(en) .intro p {
-  line-height: 1.7;
 }
 .demo-wrap {
   isolation: isolate;
@@ -584,41 +521,6 @@ nav {
 }
 .demo-action small {
   font-size: 13px;
-}
-.features {
-  border: 0;
-  background: var(--bg);
-  box-shadow: none;
-  padding: 32px;
-  gap: 36px;
-  border-radius: 22px;
-}
-.features article {
-  flex-wrap: nowrap;
-  align-items: start;
-  gap: 14px;
-}
-.features article > svg {
-  width: 45px;
-  height: 45px;
-  background: var(--surface);
-  color: var(--accent);
-  padding: 10px;
-  border-radius: 13px;
-}
-.features article:nth-child(2) > svg {
-  color: var(--green);
-}
-.features article:nth-child(3) > svg {
-  color: #bc681b;
-}
-.features h3 {
-  font-size: 17px;
-  margin: 6px 0;
-}
-.features p {
-  font-size: 14px;
-  line-height: 1.9;
 }
 .dashboard {
   gap: 26px;
@@ -1194,26 +1096,9 @@ progress {
   }
 }
 @media (max-width: 950px) {
-  .hero {
-    gap: 4%;
-  }
-  .intro .row {
-    gap: 8px;
-  }
   .big {
     font-size: 15px;
     padding: 14px;
-  }
-  .intro h1 {
-    font-size: 52px;
-  }
-  .features {
-    padding: 24px;
-    gap: 20px;
-  }
-  .features article {
-    flex-direction: column;
-    gap: 6px;
   }
   .studio-grid {
     grid-template-columns: 200px minmax(0, 1fr);
@@ -1231,32 +1116,9 @@ progress {
   main {
     padding-top: 22px;
   }
-  .hero {
-    grid-template-columns: 1fr;
-    padding: 20px 0 50px;
-    gap: 46px;
-  }
-  .intro {
-    text-align: center;
-    justify-items: center;
-    gap: 20px;
-  }
-  .intro h1 {
-    font-size: clamp(47px, 9vw, 66px);
-  }
-  .intro p {
-    font-size: 16px;
-  }
   .demo-wrap {
     width: 88%;
     max-width: 410px;
-  }
-  .features {
-    grid-template-columns: 1fr;
-  }
-  .features article {
-    flex-direction: row;
-    gap: 12px;
   }
   .studio-grid {
     display: block;
@@ -1393,13 +1255,6 @@ progress {
     font-size: 23px;
     gap: 6px;
   }
-  .brand span {
-    padding: 5px;
-  }
-  .brand svg {
-    width: 20px;
-    height: 20px;
-  }
   .tools .flat {
     padding: 7px;
   }
@@ -1435,18 +1290,6 @@ progress {
   }
   .demo-action {
     gap: 3px;
-  }
-  .hero {
-    padding-top: 24px;
-    gap: 34px;
-  }
-  .eyebrow {
-    font-size: 14px;
-  }
-  .intro .big {
-    padding: 12px;
-    font-size: 15px;
-    gap: 7px;
   }
   .stage-foot small {
     display: none;
@@ -1558,16 +1401,8 @@ progress {
   .tools .flat {
     padding: 5px;
   }
-  .brand svg {
-    width: 18px;
-    height: 18px;
-  }
   .tools svg {
     width: 17px;
-  }
-  .intro .big {
-    font-size: 13px;
-    padding: 10px;
   }
   .stage .panel {
     padding: 12px;
@@ -1588,9 +1423,6 @@ progress {
   }
   .answers button {
     font-size: 13px;
-  }
-  .features {
-    padding: 16px;
   }
   .demo .between b {
     font-size: 14px;

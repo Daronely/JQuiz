@@ -186,7 +186,7 @@ export function Answer({
   on: (v: string) => void;
 }) {
   return (
-    <section className="panel stack">
+    <section id={"answer-" + i} className="panel stack answer-card">
       <div className="between">
         <b>
           {t("سؤال", "Question")} {num(i + 1)} {q.required ? "*" : ""}{" "}
@@ -214,6 +214,14 @@ export function Answer({
         )}
       </h3>
       {q.description && <p>{rich(q.description)}</p>}
+      {q.type === "multi" && (
+        <small className="multiple-hint">
+          {t(
+            "همهٔ گزینه‌های درست را انتخاب کنید.",
+            "Select all correct answers.",
+          )}
+        </small>
+      )}
       {/^https:\/\//.test(q.media) &&
         (/\.mp4$/i.test(q.media) ? (
           <video controls src={q.media} />
@@ -304,7 +312,10 @@ export function Answer({
                   )
                 }
               />
-              {rich(o)}
+              <span className="letter" aria-hidden>
+                {yes ? "✓" : num(j + 1)}
+              </span>
+              <span className="option-text">{rich(o)}</span>
             </label>
           );
         })

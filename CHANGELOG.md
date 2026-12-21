@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+Adds an AI prompt for a complete exam from a lesson, validated settings and optional editing, direct publishing after authentication, and a link-only success page. Repeated create requests within the session reuse a recent receipt. Updates the interface with the JX3 day and night artwork, Daronely profiles, simpler settings and a mobile hand-in review.
+
 ## 0.2.0
 
 Five-step builder, external AI question import with validation, interactive science demo, mobile layouts, recovery links, conditional follow-ups, server-side question timers, guard presets, form enhancements, analytics and fixes to navigation and concurrent edits. Migration 003 adds auxiliary tables without replacing existing exams.

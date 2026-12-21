@@ -247,7 +247,7 @@ export default function Questions({
             }}
           >
             <Undo2 />
-            {t("بازگردانی تغییر فهرست", "Undo list change")}
+            {t("برگرداندن تغییر قبلی", "Undo list change")}
           </button>
         )}
         {!!qs.length && (
@@ -461,7 +461,7 @@ export default function Questions({
                 )}
                 {q.key && (
                   <small className="correct">
-                    {t("کلید", "Answer")} · {readable(q, q.key)}
+                    {t("پاسخ درست", "Answer")} · {readable(q, q.key)}
                   </small>
                 )}
               </>
@@ -535,7 +535,10 @@ export default function Questions({
             />
             <details>
               <summary>
-                {t("تنظیمات سؤال و تصحیح", "Question and grading options")}
+                {t(
+                  "زمان، نمرهٔ منفی و تنظیمات بیشتر",
+                  "Question and grading options",
+                )}
                 <ChevronDown />
               </summary>
               <div className="grid2">
@@ -700,7 +703,10 @@ export default function Questions({
                   on={(shuffleOptions) => change({ shuffleOptions })}
                 />
                 <N
-                  name={t("تعداد سؤال تصادفی (۰ همه)", "Sample size (0 all)")}
+                  name={t(
+                    "چند سؤال به هر نفر برسد؟ (۰ یعنی همه)",
+                    "Sample size (0 all)",
+                  )}
                   value={d.sample}
                   on={(sample) => change({ sample })}
                 />

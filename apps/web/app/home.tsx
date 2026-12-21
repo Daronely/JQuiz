@@ -1,15 +1,5 @@
 import { useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Sparkles,
-  GraduationCap,
-  ShieldCheck,
-  ChartNoAxesCombined,
-  Check,
-  RotateCcw,
-  Orbit,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, RotateCcw, Orbit } from "lucide-react";
 import { t, en, num } from "../../../packages/i18n";
 function OrbitArt() {
   return (
@@ -110,7 +100,7 @@ function OrbitArt() {
     </svg>
   );
 }
-function Demo() {
+export default function Demo() {
   const [i, next] = useState(0),
     [choice, pick] = useState(-1);
   const quiz = [
@@ -214,91 +204,5 @@ function Demo() {
         </div>
       </div>
     </div>
-  );
-}
-export default function Home({ go }: { go: (v: string) => void }) {
-  return (
-    <>
-      <section className="hero">
-        <div className="intro">
-          <div className="eyebrow">
-            <span />{" "}
-            {t("طراحی و برگزاری آزمون آنلاین", "Online assessment platform")}
-          </div>
-          <h1>
-            {t("آزمون آنلاین،", "Your exam,")}
-            <br />
-            <strong>
-              {t("به سبک شما", "your rules")}
-              <svg viewBox="0 0 300 20" aria-hidden>
-                <path
-                  d="M4 13 Q140 -3 296 12 Q225 8 195 17"
-                  stroke="#f8b827"
-                  strokeWidth="6"
-                  fill="none"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </strong>
-          </h1>
-          <p>
-            {t(
-              "سؤال‌ها را بنویسید یا با کمک هوش مصنوعی وارد کنید. یک لینک برای کلاس بفرستید و نتیجه‌ها را همان‌جا ببینید.",
-              "Write questions or import them with AI. Send your class one link and see results as they come in.",
-            )}
-          </p>
-          <div className="row">
-            <button className="primary big" onClick={() => go("signup")}>
-              {t("ساخت آزمون", "Create an exam")}
-              {en ? <ArrowRight /> : <ArrowLeft />}
-            </button>
-            <button className="big" onClick={() => go("join")}>
-              <GraduationCap />
-              {t("شرکت در آزمون", "Join exam")}
-            </button>
-          </div>
-        </div>
-        <Demo />
-      </section>
-      <div className="features" id="features">
-        {[
-          [
-            Sparkles,
-            t("ورود گروهی سؤال‌ها", "Bulk import"),
-            t(
-              "پرامپت را کپی کنید و پاسخ هوش مصنوعی را به سؤال‌های قابل ویرایش تبدیل کنید.",
-              "Turn an AI response into editable questions with a ready-made prompt.",
-            ),
-          ],
-          [
-            ShieldCheck,
-            t("قوانین روشن برای همه", "Transparent rules"),
-            t(
-              "قوانین را خودتان انتخاب کنید. دانش‌آموز قبل از شروع آن‌ها را می‌بیند.",
-              "Set rules that students can see before they start.",
-            ),
-          ],
-          [
-            ChartNoAxesCombined,
-            t("تصحیح و کارنامه", "Grading and results"),
-            t(
-              "تستی‌ها خودکار تصحیح می‌شوند. برای پاسخ‌های تشریحی نمره و بازخورد بنویسید.",
-              "Auto-grade choices and give written feedback on essays.",
-            ),
-          ],
-        ].map(([Icon, title, body]) => {
-          const I = Icon as typeof Sparkles;
-          return (
-            <article key={String(title)}>
-              <I />
-              <div>
-                <h3>{String(title)}</h3>
-                <p>{String(body)}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </>
   );
 }

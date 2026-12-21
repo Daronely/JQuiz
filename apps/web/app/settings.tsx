@@ -1,3 +1,4 @@
+import { rule, presets } from "../../../packages/exam-engine/presets";
 import { useState } from "react";
 import {
   Check as Tick,
@@ -57,24 +58,36 @@ export function Basics({ d, change }: Editor) {
             </div>
           </div>
           <N
-            name={t("دفعات مجاز شرکت", "Attempts per student")}
+            name={t(
+              "هر نفر چند بار می‌تواند شرکت کند؟",
+              "Attempts per student",
+            )}
             min={1}
             value={d.attempts}
             on={(attempts) => change({ attempts })}
           />
         </div>
-        <Input
-          type="area"
-          name={t("توضیح کوتاه (اختیاری)", "Short description (optional)")}
-          value={d.description}
-          on={(description) => change({ description })}
-        />
+        <details className="extra">
+          <summary>
+            {t(
+              "توضیح برای دانش‌آموز (اختیاری)",
+              "Note for students (optional)",
+            )}
+            <ChevronDown />
+          </summary>
+          <Input
+            type="area"
+            name={t("متن صفحهٔ شروع", "Short description (optional)")}
+            value={d.description}
+            on={(description) => change({ description })}
+          />
+        </details>
       </section>
       <section className="panel folds">
         <details>
           <summary>
             <CalendarDays />
-            {t("زمان‌بندی", "Schedule")}
+            {t("چه زمانی برگزار شود؟", "Schedule")}
             <small>
               {d.start || d.end
                 ? t("زمان‌دار", "Scheduled")
@@ -104,7 +117,7 @@ export function Basics({ d, change }: Editor) {
             ))}
             <N
               name={t(
-                "مهلت ورود پس از شروع (دقیقه، ۰ آزاد)",
+                "تا چند دقیقه بعد از شروع می‌توان وارد شد؟ (۰ یعنی نامحدود)",
                 "Late entry (minutes, 0 unlimited)",
               )}
               value={d.late}
@@ -119,7 +132,7 @@ export function Basics({ d, change }: Editor) {
         <details>
           <summary>
             <KeyRound />
-            {t("دسترسی و ظرفیت", "Access and capacity")}
+            {t("چه کسانی شرکت کنند؟", "Access and capacity")}
             <small>
               {d.private ? t("خصوصی", "Private") : t("لینک شرکت", "Share link")}
             </small>
@@ -163,7 +176,7 @@ export function Basics({ d, change }: Editor) {
             <Input
               type="area"
               name={t(
-                "مقادیر مجاز برای فیلد اول فرم، هر خط یک مقدار",
+                "فقط این افراد مجازند (اختیاری، پاسخ اولین سؤال فرم را برای هر نفر در یک خط بنویسید)",
                 "Allowed first field values, one per line",
               )}
               value={d.whitelist}
@@ -174,7 +187,7 @@ export function Basics({ d, change }: Editor) {
         <details>
           <summary>
             <Settings2 />
-            {t("نمایش و حرکت بین سؤال‌ها", "Question navigation")}
+            {t("نمایش سؤال‌ها", "Question navigation")}
             <small>
               {d.all ? t("همه با هم", "All") : t("یکی‌یکی", "One at a time")}
             </small>
@@ -194,7 +207,10 @@ export function Basics({ d, change }: Editor) {
                 </small>
               )}
               <Check
-                name={t("اجازه بازگشت", "Allow back navigation")}
+                name={t(
+                  "دانش‌آموز بتواند به سؤال قبلی برگردد",
+                  "Allow back navigation",
+                )}
                 value={d.back}
                 on={(back) => change({ back, all: back && d.all })}
               />
@@ -208,17 +224,22 @@ export function Basics({ d, change }: Editor) {
             </fieldset>
             <Check
               name={t(
-                "اجازه رد کردن سؤالات اختیاری",
+                "بتواند بدون پاسخ به سؤال بعدی برود",
                 "Allow skipping optional questions",
               )}
               value={d.skip}
               on={(skip) => change({ skip })}
             />
-            <Check
-              name={t("امکان علامت‌گذاری برای مرور", "Allow review flags")}
-              value={d.review}
-              on={(review) => change({ review })}
-            />
+            {d.back && !d.all && (
+              <Check
+                name={t(
+                  "بتواند سؤال‌ها را برای مرور نشان کند",
+                  "Allow review flags",
+                )}
+                value={d.review}
+                on={(review) => change({ review })}
+              />
+            )}
             <Input
               type="area"
               name={t("دستورالعمل دانش‌آموز", "Student instructions")}
@@ -294,39 +315,15 @@ export function Basics({ d, change }: Editor) {
     </>
   );
 }
-const rule = (action = "log", prevent = false): Rule => ({
-  action,
-  limit: 1,
-  grace: 0,
-  cooldown: 3,
-  severity: "normal",
-  message: "",
-  prevent,
-});
 export function Protection({ d, change }: Editor) {
-  const sets = [
-    {},
-    {
-      hidden: rule("warn"),
-      paste: rule("warn", true),
-      offline: rule(),
-      online: rule(),
-    },
-    {
-      hidden: rule("flag"),
-      fullscreen: rule("warn"),
-      copy: rule("warn", true),
-      paste: rule("warn", true),
-      contextmenu: rule("log", true),
-      reload: rule(),
-      concurrent: rule("notify"),
-      offline: rule(),
-      online: rule(),
-    },
-  ] as Record<string, Rule>[];
+  const sets = presets();
   const [expanded, expand] = useState(false);
   const [choice, pick] = useState(
-    sets.findIndex((set) => JSON.stringify(set) === JSON.stringify(d.guard)),
+    Object.keys(d.guard).length === 0
+      ? 0
+      : sets.findIndex(
+          (set) => JSON.stringify(set) === JSON.stringify(d.guard),
+        ),
   );
   return (
     <>
@@ -364,22 +361,47 @@ export function Protection({ d, change }: Editor) {
         ))}
       </div>
       <section className="panel stack">
-        <div className="between">
-          <h3>
-            {t("قوانین فعال", "Enabled rules")} ·{" "}
-            {num(Object.keys(d.guard).length)}
-          </h3>
-        </div>
+        <h3>
+          {choice === 0
+            ? t("مناسب تمرین در خانه", "For practice")
+            : choice === 1
+              ? t("مناسب آزمون کلاسی", "For a class quiz")
+              : choice === 2
+                ? t("مناسب آزمون رسمی", "For a formal exam")
+                : t("قوانین دلخواه شما", "Custom rules")}
+        </h3>
         <p>
-          {t(
-            "این موارد قبل از شروع به دانش‌آموز نشان داده می‌شوند. رویداد مرورگر به‌تنهایی دلیل تقلب نیست.",
-            "Students see these rules before starting. Browser events alone do not prove cheating.",
-          )}
+          {choice === 0
+            ? t(
+                "دانش‌آموز می‌تواند بین صفحه‌ها جابه‌جا شود. فعالیت مرورگر ثبت نمی‌شود.",
+                "Students can switch tabs. Browser activity is not logged.",
+              )
+            : choice === 1
+              ? t(
+                  "با خروج از صفحه به دانش‌آموز هشدار می‌دهیم. چسباندن متن بسته است و قطع و وصل اینترنت ثبت می‌شود.",
+                  "Tab changes trigger a warning, pasting is blocked and connection changes are logged.",
+                )
+              : choice === 2
+                ? t(
+                    "علاوه بر بررسی اتصال، کپی و چسباندن بسته می‌شود. خروج از صفحه، باز کردن هم‌زمان و خروج از تمام‌صفحه ثبت می‌شود.",
+                    "Checks connections, tab changes, concurrent sessions and fullscreen exits. Copy and paste are blocked.",
+                  )
+                : t(
+                    "فقط مواردی که روشن کرده‌اید ثبت می‌شوند.",
+                    "Only enabled events are logged.",
+                  )}
         </p>
-        <div className="rule-list">
-          {signals
-            .filter((k) => expanded || d.guard[k])
-            .map((k) => {
+        {choice !== 0 && (
+          <small>
+            {t(
+              "قوانین قبل از شروع نمایش داده می‌شوند. هر هشدار لزوماً به معنی تقلب نیست.",
+              "Students see rules before starting. Alerts alone do not prove cheating.",
+            )}
+          </small>
+        )}
+        {expanded && (
+          <div className="rule-list">
+            {signals.map((k) => {
               const r = d.guard[k];
               function patch(p: Partial<Rule> | null) {
                 const guard = { ...d.guard };
@@ -403,7 +425,7 @@ export function Protection({ d, change }: Editor) {
                       </summary>
                       <div className="grid2">
                         <Select
-                          name={t("اقدام", "Action")}
+                          name={t("چه اتفاقی بیفتد؟", "Action")}
                           values={[
                             "log",
                             "warn",
@@ -417,23 +439,26 @@ export function Protection({ d, change }: Editor) {
                           on={(action) => patch({ action })}
                         />
                         <Select
-                          name={t("شدت", "Severity")}
+                          name={t("اهمیت رویداد", "Severity")}
                           values={["low", "normal", "high"]}
                           value={r.severity}
                           on={(severity) => patch({ severity })}
                         />
                         <N
-                          name={t("آستانه (تعداد)", "Threshold")}
+                          name={t("بعد از چند بار؟", "Threshold")}
                           value={r.limit}
                           on={(limit) => patch({ limit })}
                         />
                         <N
-                          name={t("فاصله ثبت (ثانیه)", "Cooldown (s)")}
+                          name={t("فاصله بین دو ثبت (ثانیه)", "Cooldown (s)")}
                           value={r.cooldown}
                           on={(cooldown) => patch({ cooldown })}
                         />
                         <N
-                          name={t("مهلت اولیه (ثانیه)", "Initial grace (s)")}
+                          name={t(
+                            "چند ثانیهٔ اول نادیده گرفته شود؟",
+                            "Initial grace (s)",
+                          )}
                           value={r.grace}
                           on={(grace) => patch({ grace })}
                         />
@@ -462,11 +487,12 @@ export function Protection({ d, change }: Editor) {
                 </div>
               );
             })}
-        </div>
-        <button onClick={() => expand(!expanded)}>
+          </div>
+        )}
+        <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
           {expanded
-            ? t("فقط قوانین فعال", "Show active rules")
-            : t("همهٔ قوانین و تنظیمات", "Customize all rules")}
+            ? t("بستن تنظیمات", "Hide settings")
+            : t("تنظیم جداگانهٔ قوانین", "Customize all rules")}
           <ChevronDown />
         </button>
       </section>
@@ -475,15 +501,17 @@ export function Protection({ d, change }: Editor) {
 }
 export function Registration({ d, change }: Editor) {
   const fs = d.fields;
+  const [selected, select] = useState(-1);
   function move(i: number, j: number) {
     const fields = fs.slice();
     fields.splice(j, 0, ...fields.splice(i, 1));
     change({ fields });
+    select(j);
   }
   return (
     <>
       <section className="panel stack">
-        <h3>{t("افزودن به فرم", "Add to form")}</h3>
+        <h3>{t("چه اطلاعاتی لازم دارید؟", "Add to form")}</h3>
         <div className="row">
           {[
             [t("نام و نام خانوادگی", "Full name"), "text"],
@@ -493,19 +521,23 @@ export function Registration({ d, change }: Editor) {
             [t("شماره صندلی", "Seat number"), "number"],
             [t("ایمیل", "Email"), "email"],
             [t("تلفن", "Phone"), "tel"],
-            [t("فیلد دلخواه", "Custom"), "text"],
+            [t("مورد دلخواه", "Custom"), "text"],
           ].map(([label, type], i) => (
             <button
               key={label}
-              disabled={fs.length >= 30}
-              onClick={() =>
+              disabled={
+                fs.length >= 30 ||
+                (i !== 7 && fs.some((f) => f.label === label))
+              }
+              onClick={() => {
+                select(i === 7 ? fs.length : -1);
                 change({
                   fields: [
                     ...fs,
                     { ...field(), label: i === 7 ? "" : label, type },
                   ],
-                })
-              }
+                });
+              }}
             >
               <Plus />
               {label}
@@ -514,7 +546,7 @@ export function Registration({ d, change }: Editor) {
         </div>
         <small>
           {t(
-            "در ورود مهمان، اولین فیلد برای تشخیص تکرار استفاده می‌شود. از یک شناسهٔ متمایز استفاده کنید.",
+            "اگر دو دانش‌آموز هم‌نام دارید، شماره دانش‌آموزی را به ابتدای فرم ببرید تا از هم تشخیص داده شوند.",
             "The first field identifies guests. Use a distinct identifier.",
           )}
         </small>
@@ -524,12 +556,17 @@ export function Registration({ d, change }: Editor) {
           change({ fields: fs.map((x, j) => (i === j ? { ...f, ...p } : x)) });
         }
         return (
-          <section className="panel stack" key={i}>
+          <section className="panel stack field-row" key={i}>
             <div className="between">
-              <b>
-                {t("فیلد ", "Field ")}
-                {num(i + 1)}
-              </b>
+              <button
+                className="flat"
+                onClick={() => select(selected === i ? -1 : i)}
+                aria-expanded={selected === i}
+              >
+                <ChevronDown />
+                {num(i + 1)}. {f.label || t("مورد دلخواه", "Custom")}{" "}
+                {f.required ? " *" : ""}
+              </button>
               <div className="row">
                 <button
                   disabled={!i}
@@ -546,84 +583,102 @@ export function Registration({ d, change }: Editor) {
                   <ArrowDown />
                 </button>
                 <button
-                  aria-label="Remove"
-                  onClick={() =>
-                    change({ fields: fs.filter((_, j) => i !== j) })
-                  }
+                  aria-label={t("حذف از فرم", "Remove field")}
+                  onClick={() => {
+                    select(-1);
+                    change({ fields: fs.filter((_, j) => i !== j) });
+                  }}
                 >
                   <Trash2 />
                 </button>
               </div>
             </div>
-            <div className="grid2">
-              <Input
-                name={t("برچسب", "Label")}
-                value={f.label}
-                on={(label) => update({ label })}
-              />
-              <Select
-                name={t("نوع", "Type")}
-                values={[
-                  "text",
-                  "number",
-                  "email",
-                  "tel",
-                  "date",
-                  "select",
-                  "radio",
-                  "checkbox",
-                ]}
-                value={f.type}
-                on={(type) => update({ type })}
-              />
-            </div>
-            {["radio", "checkbox", "select"].includes(f.type) && (
-              <Input
-                name={t("گزینه‌ها با جداکنندهٔ |", "Options separated by |")}
-                value={f.options}
-                on={(options) => update({ options })}
-              />
+            {selected === i && (
+              <>
+                <div className="grid2">
+                  <Input
+                    name={t("عنوان روی فرم", "Label")}
+                    value={f.label}
+                    on={(label) => update({ label })}
+                  />
+                  <Select
+                    name={t("نوع", "Type")}
+                    values={[
+                      "text",
+                      "number",
+                      "email",
+                      "tel",
+                      "date",
+                      "select",
+                      "radio",
+                      "checkbox",
+                    ]}
+                    value={f.type}
+                    on={(type) => update({ type })}
+                  />
+                </div>
+                {["radio", "checkbox", "select"].includes(f.type) && (
+                  <Input
+                    name={t(
+                      "گزینه‌ها را با | جدا کنید، مثل الف|ب|ج",
+                      "Options separated by |",
+                    )}
+                    value={f.options}
+                    on={(options) => update({ options })}
+                  />
+                )}
+                <div className="row">
+                  <Check
+                    name={t("الزامی", "Required")}
+                    value={f.required}
+                    on={(required) => update({ required })}
+                  />
+                  <Check
+                    name={t(
+                      "دو نفر نتوانند پاسخ یکسان وارد کنند",
+                      "Unique value",
+                    )}
+                    value={f.unique}
+                    on={(unique) => update({ unique })}
+                  />
+                </div>
+                <details>
+                  <summary>
+                    {t("توضیح و مقدار پیش‌فرض", "Hints and defaults")}
+                  </summary>
+                  <div className="grid2">
+                    <Input
+                      name={t("مثال", "Example")}
+                      value={f.placeholder}
+                      on={(placeholder) => update({ placeholder })}
+                    />
+                    <Input
+                      name={t("راهنما", "Hint")}
+                      value={f.hint}
+                      on={(hint) => update({ hint })}
+                    />
+                    <Input
+                      name={t("مقدار پیش‌فرض", "Default")}
+                      value={f.initial || ""}
+                      on={(initial) => update({ initial })}
+                    />
+                  </div>
+                </details>
+                <button onClick={() => select(-1)} disabled={!f.label.trim()}>
+                  {t("انجام شد", "Done")}
+                </button>
+              </>
             )}
-            <div className="row">
-              <Check
-                name={t("الزامی", "Required")}
-                value={f.required}
-                on={(required) => update({ required })}
-              />
-              <Check
-                name={t("مقدار یکتا", "Unique value")}
-                value={f.unique}
-                on={(unique) => update({ unique })}
-              />
-            </div>
-            <details>
-              <summary>
-                {t("توضیح و مقدار پیش‌فرض", "Hints and defaults")}
-              </summary>
-              <div className="grid2">
-                <Input
-                  name={t("مثال", "Example")}
-                  value={f.placeholder}
-                  on={(placeholder) => update({ placeholder })}
-                />
-                <Input
-                  name={t("راهنما", "Hint")}
-                  value={f.hint}
-                  on={(hint) => update({ hint })}
-                />
-                <Input
-                  name={t("مقدار پیش‌فرض", "Default")}
-                  value={f.initial || ""}
-                  on={(initial) => update({ initial })}
-                />
-              </div>
-            </details>
           </section>
         );
       })}
       <section className="panel stack">
-        <h3>{t("پیش‌نمایش فرم", "Form preview")}</h3>
-        <Fields fields={fs} />
+        <h3>{t("فرم از دید دانش‌آموز", "Form preview")}</h3>
+        {fs.length ? (
+          <Fields fields={fs} />
+        ) : (
+          <p>{t("بدون دریافت اطلاعات", "No personal fields")}</p>
+        )}
       </section>
     </>
   );

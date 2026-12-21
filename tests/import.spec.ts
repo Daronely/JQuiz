@@ -103,6 +103,7 @@ test("five steps, AI validation, confirmed replacement and automatic grading", a
   await student.getByRole("checkbox", { name: "۶", exact: true }).check();
   student.on("dialog", (d) => d.accept());
   await student.getByRole("button", { name: "تحویل آزمون" }).click();
+  await student.getByRole("button", { name: "تحویل نهایی" }).click();
   await expect(student.getByText(/۱۰۰%/)).toBeVisible({ timeout: 10000 });
   await click("آزمون‌های من");
   page.on("dialog", (d) => d.accept());

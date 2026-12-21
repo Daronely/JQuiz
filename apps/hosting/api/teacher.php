@@ -37,6 +37,28 @@ if ($op === "list") {
 }
 $e = one("SELECT * FROM exams WHERE id=? AND owner=?", $id, $uid);
 if (in_array($op, ["draft", "publish"]) && $id === "") {
+    $requestId = $b["requestId"] ?? "";
+    if ($requestId !== "") {
+        check(
+            is_string($requestId) &&
+                preg_match('/^[a-f0-9-]{36}$/D', $requestId),
+        );
+        $receiptKey = hash(
+            "sha256",
+            encode([$uid, $op, $requestId, $b["draft"]]),
+        );
+        $receipt = $_SESSION["create"][$receiptKey] ?? null;
+        if (
+            $receipt &&
+            one(
+                "SELECT id FROM exams WHERE id=? AND owner=?",
+                $receipt["id"],
+                $uid,
+            )
+        ) {
+            done($receipt);
+        }
+    }
     $id = token();
     query(
         "INSERT INTO exams VALUES(?,?,?,'draft','{}',0,0,?)",
@@ -137,7 +159,16 @@ if (in_array($op, ["draft", "publish"])) {
     if ($op === "publish") {
         audit($op, $id);
     }
-    done(["id" => $id, "etag" => hash("sha256", encode($d))]);
+    $result = [
+        "id" => $id,
+        "etag" => hash("sha256", encode($d)),
+        "slug" => one("SELECT slug FROM exams WHERE id=?", $id)["slug"],
+    ];
+    if (!empty($requestId)) {
+        $_SESSION["create"][$receiptKey] = $result;
+        $_SESSION["create"] = array_slice($_SESSION["create"], -20, null, true);
+    }
+    done($result);
 }
 if ($op === "file") {
     $file = one(

@@ -74,6 +74,7 @@ test("teacher publishes and a mobile student resumes, submits and sees a release
   await expect(s.getByRole("radio", { name: "4" })).toBeChecked();
   s.on("dialog", (d) => d.accept());
   await click(s, "تحویل آزمون");
+  await s.getByRole("button", { name: "تحویل نهایی" }).click();
   await expect(s.getByText("آزمون تحویل شد")).toBeVisible();
   await expect(s.getByText(/قبول/)).toBeVisible();
   await fits(s);

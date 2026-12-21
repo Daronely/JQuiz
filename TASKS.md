@@ -30,3 +30,10 @@
 - [ ] General branching graphs, arbitrary rich-text editing, custom validation expressions, per-student policies, a persistent notification inbox, full browser-assisted fullscreen enforcement and more detailed event durations remain open. Print to PDF uses the browser. The preview does not run live timers or Guard.
 - [ ] Unverified guest identities cannot guarantee one attempt per person. Pending saves rely on the same tab. Browser signals do not prove cheating. Release applies across versions of a single exam.
 - [ ] Administrator provisioning and mail delivery depend on the operator. Independent security and WCAG audits, high-concurrency capacity tests, production recovery drills and automated promotion of builds to cPanel remain open.
+
+## Simpler creation and exam delivery
+
+- [x] Start with a copyable, complete exam prompt and accept a lesson-based AI response before account creation.
+- [x] Validate configuration, optional form, Guard and answer keys, publish once and return the link.
+- [x] Simplify the manual editor, theme, signup, learner navigation and results. Link verified developer profiles.
+- [x] Test real clipboard input, existing workflows, failed imports, publishing, reconnects and phone layouts.

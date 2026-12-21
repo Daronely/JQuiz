@@ -53,3 +53,60 @@ test("invalid AI output fails atomically and never trusts a provided key", () =>
   }
   expect(() => parseQuestions("not json")).toThrow();
 });
+import {
+  fullPrompt,
+  exampleExam,
+  parseExam,
+} from "../packages/exam-engine/quick";
+test("whole-exam prompt configures fields, policy, timing, navigation and grading", () => {
+  expect(fullPrompt()).toContain('"settings"');
+  const x = exampleExam();
+  const d = parseExam(
+    JSON.stringify({
+      ...x,
+      settings: {
+        ...x.settings,
+        minutes: "۲۵",
+        guard: "strict",
+        fields: ["کد", "نام"],
+        all: true,
+      },
+      questions: x.questions.map((q) => ({
+        ...q,
+        seconds: 50,
+        required: true,
+      })),
+    }),
+  );
+  expect(d).toMatchObject({
+    title: x.settings.title,
+    minutes: 25,
+    release: true,
+    all: false,
+    back: false,
+    guard: { copy: { prevent: true } },
+  });
+  expect(d.questions[1]).toMatchObject({
+    key: "0,2",
+    seconds: 50,
+    required: true,
+  });
+  expect(d.fields.map((f) => f.label)).toEqual(["کد", "نام"]);
+  expect(parseExam(JSON.stringify(x.questions)).questions).toHaveLength(2);
+});
+test("unsafe or malformed generated settings cannot publish", () => {
+  for (const bad of [
+    { minutes: 0 },
+    { guard: "lock" },
+    { sample: 9 },
+    { fields: [] },
+    { retention: 1 },
+    { end: "2020-01-02T03:04:00Z" },
+    { account: "false" },
+    { private: true },
+    { password: "bad" },
+  ])
+    expect(() =>
+      parseExam(JSON.stringify({ ...exampleExam(), settings: bad })),
+    ).toThrow();
+});

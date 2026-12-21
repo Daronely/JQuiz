@@ -1,6 +1,6 @@
 "use client";
 import { joinCode } from "../../../packages/exam-engine";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Moon,
   Sun,
@@ -8,18 +8,37 @@ import {
   LogOut,
   KeyRound,
   Globe,
-  Check,
-  Plus,
+  Menu,
+  X,
   BookOpen,
 } from "lucide-react";
-import { api, User, Exam, now, notify, warn } from "../../../packages/shared";
-import { en, language, t, num, date, label } from "../../../packages/i18n";
+import {
+  api,
+  link,
+  Draft,
+  User,
+  Exam,
+  now,
+  notify,
+  warn,
+} from "../../../packages/shared";
+import {
+  error,
+  en,
+  language,
+  t,
+  num,
+  date,
+  label,
+} from "../../../packages/i18n";
 import { Account, Recovery } from "./account";
 import Builder from "./builder";
 import Student from "./student";
 import Report from "./report";
 import { Select } from "./common";
-import Home from "./home";
+import Demo from "./home";
+import { Quick, LiveLink } from "./quick";
+import { Social } from "./social";
 function Admin() {
   const [data, set] = useState<{
     users: User[];
@@ -86,7 +105,7 @@ export default function Page() {
   const [view, go] = useState("home"),
     [user, setUser] = useState<User | null>(null),
     [slug, setSlug] = useState(""),
-    [dark, theme] = useState(false),
+    [dark, theme] = useState(true),
     [english, lang] = useState(false),
     [toast, msg] = useState(""),
     [exams, set] = useState<Exam[]>([]),
@@ -96,11 +115,89 @@ export default function Page() {
     [filter, filterBy] = useState(""),
     [page, move] = useState(0),
     [busy, wait] = useState(false);
+  const [raw, write] = useState(""),
+    [problem, show] = useState(""),
+    [url, share] = useState(""),
+    [menu, toggle] = useState(false);
+  const pending = useRef<{ draft: Draft; edit: boolean } | null>(null);
+  const req = useRef("");
+  function changeText(text: string) {
+    write(text);
+    show("");
+    req.current = "";
+    pending.current = null;
+  }
+  async function start(draft: Draft, edit: boolean, owner = user) {
+    if (!owner) {
+      pending.current = { draft, edit };
+      go("signup");
+      return;
+    }
+    pending.current = null;
+    if (owner.role === "student") {
+      notify(
+        t(
+          "برای ساخت آزمون با حساب معلم وارد شوید.",
+          "Please sign in as a teacher.",
+        ),
+      );
+      go("dash");
+      return;
+    }
+    wait(true);
+    show("");
+    try {
+      if (!req.current) req.current = crypto.randomUUID();
+      const res = await api<{ id: string; slug: string }>(
+        edit ? "draft" : "publish",
+        { id: "", draft, requestId: req.current },
+      );
+      if (edit) {
+        set(await api<Exam[]>("list"));
+        pick(res.id);
+        go("edit");
+      } else {
+        share(link(res.slug));
+        go("shared");
+      }
+      changeText("");
+    } catch (e) {
+      show(error(e instanceof Error ? e.message : "server"));
+      go("dash");
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    if (!raw.trim()) return;
+    const prevent = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", prevent);
+    return () => window.removeEventListener("beforeunload", prevent);
+  }, [raw]);
+  const quick = (home: boolean) => (
+    <Quick
+      home={home}
+      raw={raw}
+      write={changeText}
+      run={start}
+      manual={() => {
+        pending.current = null;
+        pick("");
+        go(home ? "signup" : "edit");
+      }}
+      join={() => go("join")}
+      busy={busy}
+      problem={problem}
+    />
+  );
   const refresh = () => api<Exam[]>("list").then(set).catch(warn);
   useEffect(() => {
     language(localStorage.language === "en");
     lang(en);
-    theme(localStorage.theme === "dark");
+    theme(localStorage.getItem("jx3-theme") !== "day");
     const s =
       location.pathname.split("/e/")[1]?.split("/")[0] ||
       new URLSearchParams(location.search).get("e") ||
@@ -112,7 +209,7 @@ export default function Page() {
         setUser(u);
         if (location.hash.startsWith("#recover=")) go("reset");
         else if (location.hash.startsWith("#verifyMail=")) go("verify");
-        else if (u && !s) go("dash");
+        else if (u && !s) go((v) => (v === "home" ? "dash" : v));
       })
       .catch(warn);
     let timer: ReturnType<typeof setTimeout>;
@@ -126,10 +223,11 @@ export default function Page() {
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.theme = dark ? "dark" : "light";
+    localStorage.setItem("jx3-theme", dark ? "night" : "day");
   }, [dark]);
   useEffect(() => {
     if (view === "dash" && user && user.role !== "student") void refresh();
+    toggle(false);
     window.scrollTo(0, 0);
   }, [view, user]);
   useEffect(() => {
@@ -138,7 +236,10 @@ export default function Page() {
   }, [exams, page]);
   const current = exams.find((x) => x.id === id);
   const auth = ["login", "signup", "account"].includes(view);
-  const back = () => go(slug ? "exam" : user ? "dash" : "home");
+  const back = () => {
+    pending.current = null;
+    go(slug ? "exam" : user ? "dash" : "home");
+  };
   const state = (e: Exam) =>
     e.status !== "published"
       ? e.status
@@ -163,26 +264,43 @@ export default function Page() {
         <nav>
           <button
             className="brand flat"
+            disabled={view === "exam" || view === "edit"}
             onClick={() => {
               if (view === "exam" || view === "edit") return;
               back();
             }}
             dir="ltr"
           >
-            <span>
-              <Check />
-            </span>
+            <img src="/jx3/dusk-cat.svg" width="38" height="31" alt="" />
             JQuiz
           </button>
           {view === "home" && (
-            <div className="row links">
-              <a href="#features">{t("امکانات", "Features")}</a>
+            <div className={"row links" + (menu ? " opened" : "")}>
+              <a href="#create" onClick={() => toggle(false)}>
+                {t("ساخت سریع", "Quick create")}
+              </a>
+              <button className="flat" onClick={() => go("join")}>
+                {t("شرکت در آزمون", "Join exam")}
+              </button>
+              <button className="flat" onClick={() => go("demo")}>
+                {t("آزمون نمونه", "Try demo")}
+              </button>
               <button className="flat" onClick={() => go("docs")}>
                 {t("راهنما", "Guide")}
               </button>
             </div>
           )}
           <div className="row tools">
+            {view === "home" && (
+              <button
+                className="flat menu-button"
+                aria-expanded={menu}
+                aria-label={t("منو", "Menu")}
+                onClick={() => toggle(!menu)}
+              >
+                {menu ? <X /> : <Menu />}
+              </button>
+            )}
             <button
               className="flat"
               onClick={() => {
@@ -218,6 +336,8 @@ export default function Page() {
                       api("logout")
                         .then(() => {
                           setUser(null);
+                          changeText("");
+                          share("");
                           set([]);
                           go("home");
                         })
@@ -236,7 +356,14 @@ export default function Page() {
         </nav>
       </header>
       <main>
-        {view === "home" && <Home go={go} />}
+        {view === "home" && quick(true)}
+        {view === "shared" && <LiveLink url={url} back={back} />}
+        {view === "demo" && (
+          <div className="narrow stack demo-screen">
+            <Demo />
+            <button onClick={back}>{t("بازگشت", "Back")}</button>
+          </div>
+        )}
         {["recover", "reset", "verify"].includes(view) && (
           <Recovery
             mode={view}
@@ -258,7 +385,18 @@ export default function Page() {
                 if (view === "account") {
                   await api("account", p);
                   notify(t("رمز تغییر کرد", "Password updated"));
-                } else setUser(await api<User>(view, p));
+                } else {
+                  const signed = await api<User>(view, p);
+                  setUser(signed);
+                  if (pending.current) {
+                    await start(
+                      pending.current.draft,
+                      pending.current.edit,
+                      signed,
+                    );
+                    return;
+                  }
+                }
                 go(slug ? "exam" : "dash");
               } catch (e) {
                 warn(e);
@@ -274,20 +412,36 @@ export default function Page() {
                   ? t("ورود به حساب", "Sign in")
                   : t("تغییر رمز", "Change password")}
             </h2>
+            {pending.current && (
+              <p className="notice">
+                {pending.current.draft.title} ·{" "}
+                {pending.current.edit
+                  ? t(
+                      "برای ویرایش، حساب معلم لازم است.",
+                      "A teacher account is needed to edit.",
+                    )
+                  : t(
+                      "بعد از ورود با حساب معلم، لینک آزمون را می‌گیرید.",
+                      "Sign in as a teacher to publish and get your link.",
+                    )}
+              </p>
+            )}
             {view === "signup" && (
               <>
                 <label>
                   {t("نام", "Name")}
                   <input name="name" required />
                 </label>
-                <label className="check">
-                  <input
-                    name="student"
-                    type="checkbox"
-                    defaultChecked={!!slug}
-                  />
-                  {t("حساب دانش‌آموز", "Student account")}
-                </label>
+                {!pending.current && (
+                  <label className="check">
+                    <input
+                      name="student"
+                      type="checkbox"
+                      defaultChecked={!!slug}
+                    />
+                    {t("من دانش‌آموز هستم", "I am a student")}
+                  </label>
+                )}
               </>
             )}
             {view !== "account" ? (
@@ -322,13 +476,19 @@ export default function Page() {
             </label>{" "}
             {view === "login" && (
               <>
-                <label>
-                  {t(
-                    "کد رمزساز (در صورت فعال بودن)",
-                    "Authenticator code if enabled",
-                  )}
-                  <input name="otp" inputMode="numeric" />
-                </label>
+                <details>
+                  <summary>
+                    {t("ورود دومرحله‌ای دارید؟", "Two-step verification?")}
+                  </summary>
+                  <label>
+                    {t("کد رمزساز", "Authenticator code")}
+                    <input
+                      name="otp"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                    />
+                  </label>
+                </details>
                 <button
                   type="button"
                   className="flat"
@@ -339,7 +499,9 @@ export default function Page() {
               </>
             )}
             <button className="primary" disabled={busy}>
-              {t("ادامه", "Continue")}
+              {pending.current && !pending.current.edit
+                ? t("ادامه و انتشار آزمون", "Continue and publish")
+                : t("ادامه", "Continue")}
             </button>
             {view !== "account" && (
               <button
@@ -399,22 +561,11 @@ export default function Page() {
                   <GraduationCap />
                   {t("شرکت در آزمون", "Join exam")}
                 </button>
-                {teacher && (
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      pick("");
-                      go("edit");
-                    }}
-                  >
-                    <Plus />
-                    {t("آزمون جدید", "New exam")}
-                  </button>
-                )}
               </div>
             </div>
             {teacher && (
               <>
+                {quick(false)}
                 {exams.some((x) => x.pending > 0) && (
                   <details className="panel">
                     <summary>
@@ -439,99 +590,79 @@ export default function Page() {
                     </div>
                   </details>
                 )}
-                <div className="stats">
-                  {[
-                    exams.length,
-                    exams.filter((x) => state(x) === "active").length,
-                    exams.reduce((s, x) => s + x.participants, 0),
-                  ].map((v, i) => (
-                    <div className="panel" key={i}>
-                      <small>
-                        {
-                          [
-                            t("آزمون‌ها", "Exams"),
-                            t("فعال", "Active"),
-                            t("شرکت‌ها", "Attempts"),
-                          ][i]
-                        }
-                      </small>
-                      <h2>{num(v)}</h2>
-                    </div>
-                  ))}
-                </div>
-                <div className="between">
-                  <h3>{t("آزمون‌های من", "My exams")}</h3>
-                  <div className="row filters">
-                    <select
-                      aria-label={t("مرتب‌سازی", "Sort")}
-                      value={sort}
-                      onChange={(e) => {
-                        order(e.target.value);
-                        move(0);
-                      }}
-                    >
-                      <option value="recent">{t("جدیدترین", "Latest")}</option>
-                      <option value="title">{t("عنوان", "Title")}</option>
-                      <option value="participants">
-                        {t("بیشترین شرکت", "Most attempts")}
-                      </option>
-                    </select>
-                    <input
-                      placeholder={t("جستجو", "Search")}
-                      value={search}
-                      onChange={(e) => {
-                        find(e.target.value);
-                        move(0);
-                      }}
-                    />
-                    <Select
-                      name=""
-                      values={[
-                        "",
-                        "draft",
-                        "scheduled",
-                        "active",
-                        "close",
-                        "archive",
-                      ]}
-                      value={filter}
-                      on={(s) => {
-                        filterBy(s);
-                        move(0);
-                      }}
-                    />
+                {exams.length > 0 && (
+                  <div className="stats">
+                    {[
+                      exams.length,
+                      exams.filter((x) => state(x) === "active").length,
+                      exams.reduce((s, x) => s + x.participants, 0),
+                    ].map((v, i) => (
+                      <div className="panel" key={i}>
+                        <small>
+                          {
+                            [
+                              t("آزمون‌ها", "Exams"),
+                              t("فعال", "Active"),
+                              t("شرکت‌ها", "Attempts"),
+                            ][i]
+                          }
+                        </small>
+                        <h2>{num(v)}</h2>
+                      </div>
+                    ))}
                   </div>
-                </div>
-                {!list.length && (
+                )}
+                {exams.length > 0 && (
+                  <div className="between">
+                    <h3>{t("آزمون‌های من", "My exams")}</h3>
+                    <div className="row filters">
+                      <select
+                        aria-label={t("مرتب‌سازی", "Sort")}
+                        value={sort}
+                        onChange={(e) => {
+                          order(e.target.value);
+                          move(0);
+                        }}
+                      >
+                        <option value="recent">
+                          {t("جدیدترین", "Latest")}
+                        </option>
+                        <option value="title">{t("عنوان", "Title")}</option>
+                        <option value="participants">
+                          {t("بیشترین شرکت", "Most attempts")}
+                        </option>
+                      </select>
+                      <input
+                        placeholder={t("جستجو", "Search")}
+                        value={search}
+                        onChange={(e) => {
+                          find(e.target.value);
+                          move(0);
+                        }}
+                      />
+                      <Select
+                        name=""
+                        values={[
+                          "",
+                          "draft",
+                          "scheduled",
+                          "active",
+                          "close",
+                          "archive",
+                        ]}
+                        value={filter}
+                        on={(s) => {
+                          filterBy(s);
+                          move(0);
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {exams.length > 0 && !list.length && (
                   <div className="panel empty">
                     <BookOpen />
-                    {exams.length ? (
-                      t("آزمونی پیدا نشد", "No exams found")
-                    ) : (
-                      <>
-                        <h3>
-                          {t(
-                            "اولین آزمونتان را بسازید",
-                            "Create your first exam",
-                          )}
-                        </h3>
-                        <p>
-                          {t(
-                            "در پنج مرحله از انتخاب عنوان تا دریافت لینک کلاس همراهتان هستیم.",
-                            "Five short steps take you from a title to a shareable link.",
-                          )}
-                        </p>
-                        <button
-                          className="primary"
-                          onClick={() => {
-                            pick("");
-                            go("edit");
-                          }}
-                        >
-                          {t("شروع طراحی", "Get started")}
-                        </button>
-                      </>
-                    )}
+                    {t("آزمونی پیدا نشد", "No exams found")}
                   </div>
                 )}
                 {list.slice(page * 10, page * 10 + 10).map((x) => (
@@ -595,7 +726,10 @@ export default function Page() {
                 ))}
                 <div className="row">
                   {Array.from(
-                    { length: Math.ceil(list.length / 10) },
+                    {
+                      length:
+                        list.length > 10 ? Math.ceil(list.length / 10) : 0,
+                    },
                     (_, i) => (
                       <button key={i} onClick={() => move(i)}>
                         {num(i + 1)}
@@ -631,6 +765,12 @@ export default function Page() {
             <h2>{t("راهنما و شرایط", "Guide and terms")}</h2>
             <p>
               {t(
+                "«کپی پرامپت» را بزنید و متن درس را زیر آن به ابزار هوش مصنوعی دلخواهتان بدهید. اطلاعات دانش‌آموزان را نفرستید. پاسخ کامل را در ساخت سریع بچسبانید. کلید پاسخ را بررسی کنید و «انتشار و دریافت لینک» را بزنید. برای تغییر قوانین یا سؤال‌ها «ویرایش قبل از انتشار» را انتخاب کنید.",
+                "Copy the prompt, add your lesson and send it to the AI tool of your choice. Leave out personal data. Paste the response, check answer keys and publish for a link. You can edit before publishing.",
+              )}
+            </p>
+            <p>
+              {t(
                 "معلم پس از ثبت‌نام، آزمون و فرم شرکت را می‌سازد و پس از انتشار لینک را برای دانش‌آموز می‌فرستد. برای ادامه آزمون از همان مرورگر و لینک استفاده کنید.",
                 "Teachers register, build and publish an exam, then send its link to students. Resume in the same browser with the original link.",
               )}
@@ -651,9 +791,9 @@ export default function Page() {
           </section>
         )}
       </main>
-      {view === "home" && (
+      {["home", "dash", "docs", "terms", "privacy"].includes(view) && (
         <footer>
-          <span dir="ltr">© JQuiz</span>
+          <Social />
           <button className="flat" onClick={() => go("privacy")}>
             {t("حریم خصوصی و شرایط", "Privacy & terms")}
           </button>

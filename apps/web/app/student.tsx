@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Flag, Wifi, WifiOff, Clock3 } from "lucide-react";
+import {
+  Flag,
+  Wifi,
+  WifiOff,
+  Clock3,
+  CircleCheck,
+  Send,
+  ChevronLeft,
+  ChevronRight,
+  BookOpen,
+  Sparkles,
+} from "lucide-react";
 import {
   Session,
   User,
@@ -12,7 +23,7 @@ import {
   percent,
 } from "../../../packages/shared";
 import { guard } from "../../../packages/guard";
-import { t, label, num, error, date } from "../../../packages/i18n";
+import { en, t, label, num, error, date } from "../../../packages/i18n";
 import { Answer, Fields, readable } from "./common";
 export default function Student({
   slug,
@@ -32,6 +43,10 @@ export default function Student({
     [i, select] = useState(0),
     [flags, flag] = useState<number[]>([]),
     [saved, status] = useState(true);
+  const [needs, requireAnswer] = useState<number | null>(null);
+  const finalCheck = useRef<HTMLDialogElement>(null);
+  const Prev = en ? ChevronLeft : ChevronRight,
+    Next = en ? ChevronRight : ChevronLeft;
   const answers = useRef(a),
     rev = useRef(0),
     dirty = useRef(false),
@@ -82,7 +97,7 @@ export default function Student({
     }
     tick(Math.max(0, x.deadline - now()));
     set(x);
-    connect(true);
+    connect(navigator.onLine);
   }
   function load(again = false) {
     fail("");
@@ -262,11 +277,36 @@ export default function Student({
       i === qs.length - 1 ||
       (s.finalWhen !== undefined && a[i] !== s.finalWhen),
     all = d.all && d.back,
-    answered = qs.filter((_, k) => a[k]?.trim()).length;
+    visibleCount = qs.length - (last && i < qs.length - 1 ? 1 : 0);
+  function complete(j: number) {
+    const value = a[j]?.trim();
+    if (!value) return false;
+    return (
+      !qs[j]?.items?.length ||
+      !["match", "order"].includes(qs[j].type) ||
+      !value.split(",").includes("")
+    );
+  }
+  const answered = qs.filter((_, k) => k < visibleCount && complete(k)).length;
+  const missing = qs.findIndex(
+    (q, j) =>
+      j < visibleCount &&
+      (d.back || j >= i) &&
+      (!d.skip || q.required) &&
+      !complete(j),
+  );
+  function pointTo(j: number) {
+    requireAnswer(j);
+    if (all)
+      document
+        .getElementById("answer-" + j)
+        ?.scrollIntoView({ block: "center" });
+    else if (i !== j) void navigate(j);
+  }
   if (s.state === "form")
     return (
       <form
-        className="panel stack narrow"
+        className="panel stack narrow enter-exam"
         onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -291,8 +331,9 @@ export default function Student({
           }
         }}
       >
+        <div className="welcome-art" aria-hidden="true" />
         <h2>{d.title}</h2>
-        <p>{d.description}</p>
+        {d.description && <p>{d.description}</p>}
         {!d.back && (
           <p className="notice">
             {t(
@@ -301,10 +342,16 @@ export default function Student({
             )}
           </p>
         )}
-        <b>
-          {num(s.count)} {t("سؤال", "questions")} · {num(d.minutes)}{" "}
-          {t("دقیقه", "minutes")}
-        </b>
+        <div className="facts row">
+          <span>
+            <BookOpen />
+            {num(s.count)} {t("سؤال", "questions")}
+          </span>
+          <span>
+            <Clock3 />
+            {num(d.minutes)} {t("دقیقه", "minutes")}
+          </span>
+        </div>
         {!!d.start && <p>{date(d.start)}</p>}
         {d.account && !user ? (
           <button type="button" onClick={login}>
@@ -319,10 +366,10 @@ export default function Student({
                 <input name="password" type="password" required />
               </label>
             )}
-            <p>{d.instructions}</p>
+            {d.instructions && <p>{d.instructions}</p>}
             {Object.keys(d.guard).length > 0 && (
               <div className="notice">
-                <b>JQuiz Guard</b>
+                <b>{t("قوانین این آزمون", "Exam rules")}</b>
                 <p>
                   {t(
                     "رویدادهای زیر ثبت می‌شوند. محتوای کلیپ‌بورد خوانده نمی‌شود.",
@@ -330,20 +377,33 @@ export default function Student({
                   )}
                 </p>
                 {Object.entries(d.guard).map(([k, r]) => (
-                  <div key={k}>
-                    {label(k)} · {r.prevent ? t("مسدود · ", "blocked · ") : ""}
-                    {num(r.limit)} → {label(r.action)}
+                  <div key={k} className="guard-line">
+                    <span>{label(k)}</span>
+                    <b>
+                      {r.prevent ? t("ممنوع، ", "blocked, ") : ""}
+                      {label(r.action)}
+                      {r.limit > 1 &&
+                        t(" پس از ", " after ") +
+                          num(r.limit) +
+                          t(" بار", " events")}
+                    </b>
                   </div>
                 ))}
               </div>
             )}
-            <small>
-              {navigator.onLine ? t("متصل", "Online") : t("آفلاین", "Offline")}{" "}
-              ·{" "}
-              {document.fullscreenEnabled
-                ? t("تمام‌صفحه پشتیبانی می‌شود", "Fullscreen supported")
-                : t("بدون تمام‌صفحه", "No fullscreen support")}
-            </small>
+            {d.guard.fullscreen && (
+              <small>
+                {document.fullscreenEnabled
+                  ? t(
+                      "با شروع آزمون صفحه بزرگ می‌شود.",
+                      "The exam will enter fullscreen.",
+                    )
+                  : t(
+                      "این مرورگر از تمام‌صفحه پشتیبانی نمی‌کند.",
+                      "Fullscreen is unavailable on this device.",
+                    )}
+              </small>
+            )}
             <button className="primary" disabled={busy}>
               {d.waiting
                 ? t("ورود به اتاق انتظار", "Enter waiting room")
@@ -355,26 +415,45 @@ export default function Student({
     );
   if (s.state === "done")
     return (
-      <div className="panel stack narrow">
+      <div className="panel stack narrow finished">
+        <div className="finish-art">
+          <img alt="" src="/jx3/dusk-cat.svg" width="57" height="46" />
+          <Sparkles />
+          <CircleCheck />
+        </div>
         <h2 className="correct">{t("آزمون تحویل شد", "Exam submitted")}</h2>
-        <h3>{d.title}</h3>
-        <p>{d.completion}</p>
+        <h3 className="exam-title">{d.title}</h3>
+        {d.completion && <p>{d.completion}</p>}
         {s.grades ? (
           <>
             {s.grades.some((g) => g.score === null) ? (
               <p>{t("در انتظار تصحیح", "Grading pending")}</p>
             ) : (
-              <h2>
-                {num(score(s))} / {num(total(s))} · {num(percent(s))}% ·{" "}
-                {percent(s) >= d.pass ? t("قبول", "Pass") : t("مردود", "Fail")}
-              </h2>
+              <div className="scorecard">
+                <h2>
+                  <bdi dir="ltr">{num(percent(s))}%</bdi> ·{" "}
+                  {percent(s) >= d.pass
+                    ? t("قبول", "Pass")
+                    : t("مردود", "Fail")}
+                </h2>
+                <span>
+                  {num(score(s))} {t("از", "of")} {num(total(s))}{" "}
+                  {t("امتیاز", "pts")}
+                </span>
+              </div>
             )}
             {qs.map((q, j) => (
               <div className="notice" key={j}>
                 <b>
-                  {q.title} · {s.grades[j]?.score ?? "—"}
+                  {num(j + 1)}. {q.title} ·{" "}
+                  {s.grades[j]?.score == null
+                    ? "—"
+                    : num(Number(s.grades[j]?.score))}
                 </b>
-                <p>{readable(q, s.answers[j])}</p>
+                <p>
+                  {t("پاسخ شما", "Your answer")} ·{" "}
+                  {readable(q, s.answers[j]) || t("بی‌پاسخ", "Skipped")}
+                </p>
                 {q.key && (
                   <p>
                     {t("پاسخ درست", "Correct")} · {readable(q, q.key)}{" "}
@@ -407,6 +486,17 @@ export default function Student({
       </div>
     );
   async function navigate(j: number) {
+    if (j === i) return;
+    if (j > i && (!d.skip || !d.back)) {
+      const first = qs.findIndex(
+        (q, k) => k >= i && k < j && (!d.skip || q.required) && !complete(k),
+      );
+      if (first !== -1 && first === i) {
+        pointTo(i);
+        return;
+      }
+      if (first > i) j = first;
+    }
     wait(true);
     while (pending.current) await new Promise((r) => setTimeout(r, 60));
     if (!d.back && j <= position.current) {
@@ -435,13 +525,17 @@ export default function Student({
                 ? t("ذخیره شد", "Saved")
                 : t("در حال ذخیره", "Saving")}
           </small>
-          <b>
-            {num(answered)} / {num(qs.length)}
+          <b className="count">
+            {num(answered)} {t("از", "of")} {num(visibleCount)}
           </b>
         </div>
-        <progress value={answered} max={qs.length} />
+        <progress
+          aria-label={t("پاسخ داده شده", "Answered")}
+          value={answered}
+          max={visibleCount}
+        />
       </div>
-      <h3>{d.title}</h3>
+      <h3 className="exam-title">{d.title}</h3>
       {!!s.questionDeadline && (
         <div className="notice">
           {t("زمان سؤال", "Question time")} ·{" "}
@@ -452,11 +546,11 @@ export default function Student({
       {s.message && <p className="notice">{s.message}</p>}
       {!all && (
         <div className="row student-strip">
-          {qs.map((_, j) => (
+          {qs.slice(0, visibleCount).map((_, j) => (
             <button
               key={j}
               aria-current={j === i ? "step" : undefined}
-              className={j === i ? "primary" : a[j] ? "chosen" : ""}
+              className={j === i ? "primary" : complete(j) ? "chosen" : ""}
               disabled={busy || (!d.back && (j <= i || j > i + 1 || last))}
               onClick={() => navigate(j)}
             >
@@ -472,6 +566,13 @@ export default function Student({
           {flags.map((v) => num(v + 1)).join(t("، ", ", "))}
         </small>
       )}
+      {needs !== null && !complete(needs) && (
+        <div className="error" role="alert">
+          {t("ابتدا سؤال ", "Please answer question ") +
+            num(needs + 1) +
+            t(" را کامل کنید.", " first.")}
+        </div>
+      )}
       <fieldset
         key={all ? "all" : i}
         disabled={
@@ -479,7 +580,7 @@ export default function Student({
           left <= 0 ||
           (!!s.questionDeadline && s.questionDeadline <= now())
         }
-        className="stack"
+        className="stack answer-page"
       >
         {qs.map(
           (q, j) =>
@@ -510,17 +611,71 @@ export default function Student({
             ),
         )}
       </fieldset>
-      <div className="between">
+      <dialog
+        className="panel hand-in"
+        ref={finalCheck}
+        aria-labelledby="final-title"
+      >
+        <div className="stack">
+          <h3 id="final-title">
+            {t("آزمون را تحویل می‌دهید؟", "Submit this exam?")}
+          </h3>
+          <p>
+            {answered === visibleCount
+              ? t(
+                  "به همهٔ سؤال‌ها پاسخ داده‌اید.",
+                  "You answered every question.",
+                )
+              : num(visibleCount - answered) +
+                t(
+                  " سؤال بدون پاسخ مانده است.",
+                  " question(s) unanswered.",
+                )}{" "}
+            {t(
+              "پس از تحویل نمی‌توانید پاسخ‌ها را تغییر دهید.",
+              "Your answers cannot be edited after submission.",
+            )}
+          </p>
+          {flags.length > 0 && d.back && (
+            <small>
+              {t("برای مرور", "Marked for review")} ·{" "}
+              {flags.map((v) => num(v + 1)).join(t("، ", ", "))}
+            </small>
+          )}
+          <div className="between">
+            <button onClick={() => finalCheck.current?.close()}>
+              {t("بازگشت", "Go back")}
+            </button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                finalCheck.current?.close();
+                wait(true);
+                while (pending.current)
+                  await new Promise((r) => setTimeout(r, 60));
+                await sync("submit");
+                wait(false);
+              }}
+            >
+              <Send />
+              {t("تحویل نهایی", "Confirm submission")}
+            </button>
+          </div>
+        </div>
+      </dialog>
+      <div className="between travel">
         {!all && (
           <>
-            <button
-              disabled={busy || !d.back || !i}
-              onClick={() => navigate(i - 1)}
-            >
-              {t("قبلی", "Previous")}
-            </button>
+            {d.back && (
+              <button disabled={busy || !i} onClick={() => navigate(i - 1)}>
+                <Prev />
+                {t("قبلی", "Previous")}
+              </button>
+            )}
             {d.review !== false && d.back && (
               <button
+                aria-pressed={flags.includes(i)}
                 onClick={() =>
                   flag(
                     flags.includes(i)
@@ -542,6 +697,7 @@ export default function Student({
                 onClick={() => navigate(i + 1)}
               >
                 {t("بعدی", "Next")}
+                <Next />
               </button>
             )}
           </>
@@ -550,23 +706,18 @@ export default function Student({
           <button
             disabled={busy}
             className="primary"
-            onClick={async () => {
-              if (
-                !confirm(
-                  t("تحویل نهایی؟ بدون پاسخ ", "Submit now? Unanswered ") +
-                    num(
-                      qs.length -
-                        answered -
-                        (last && i < qs.length - 1 ? 1 : 0),
-                    ),
-                )
-              )
+            onClick={() => {
+              if (missing >= 0) return pointTo(missing);
+              if (!navigator.onLine) {
+                notify(
+                  t(
+                    "برای تحویل به اینترنت وصل شوید. پاسخ‌ها در همین صفحه می‌مانند.",
+                    "Reconnect to submit. Your answers are on this tab.",
+                  ),
+                );
                 return;
-              wait(true);
-              while (pending.current)
-                await new Promise((r) => setTimeout(r, 80));
-              await sync("submit");
-              wait(false);
+              }
+              finalCheck.current?.showModal();
             }}
           >
             {t("تحویل آزمون", "Submit exam")}

@@ -38,7 +38,7 @@ Each entry has question, type, positive numeric score (default 1) and optional e
     "\n"
   );
 }
-const digits = (s: string) =>
+export const digits = (s: string) =>
   s.replace(/[۰-۹٠-٩]/g, (x) => String(x.charCodeAt(0) % 16)).replace("٫", ".");
 const item = z.object({
   type: z.enum([
@@ -66,7 +66,7 @@ const item = z.object({
   score: z.union([z.number(), z.string()]).optional(),
   explanation: z.string().trim().max(5000).optional(),
 });
-export function parseQuestions(text: string): Q[] {
+export function readResponse(text: string): unknown {
   const invalid = () =>
     new Error(
       t(
@@ -90,10 +90,22 @@ export function parseQuestions(text: string): Q[] {
   } catch {
     throw invalid();
   }
+  return parsed;
+}
+export function parseQuestions(text: string): Q[] {
+  return questionList(readResponse(text));
+}
+export function questionList(parsed: unknown): Q[] {
   const entries = Array.isArray(parsed)
     ? parsed
     : (parsed as { questions?: unknown })?.questions;
-  if (!Array.isArray(entries)) throw invalid();
+  if (!Array.isArray(entries))
+    throw Error(
+      t(
+        "فهرست سؤال‌ها پیدا نشد. پاسخ کامل را بچسبانید.",
+        "Missing questions. Paste the entire response.",
+      ),
+    );
   if (entries.length < 1 || entries.length > 150)
     throw Error(t("بین ۱ تا ۱۵۰ سؤال مجاز است.", "Import 1 to 150 questions."));
   const questions = entries.map((raw, i) => {

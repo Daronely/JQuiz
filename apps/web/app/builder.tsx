@@ -128,16 +128,16 @@ export default function Builder({
       t("تنظیمات اولیه", "Basics"),
       t("مشخصات آزمون", "Exam basics"),
       t(
-        "عنوان، زمان و نحوهٔ شرکت را تعیین کنید.",
+        "فقط عنوان را بنویسید و زمان را انتخاب کنید. بقیهٔ تنظیمات اختیاری است.",
         "Set a title, duration and access rules.",
       ),
       SlidersHorizontal,
     ],
     [
-      "JQuiz Guard",
+      t("قوانین و نظارت", "JQuiz Guard"),
       t("قوانین آزمون", "Exam rules"),
       t(
-        "انتخاب کنید کدام رویدادها ثبت شوند.",
+        "یکی از سه حالت را انتخاب کنید. تنظیمات بیشتر اختیاری است.",
         "Choose which events to record.",
       ),
       ShieldCheck,
@@ -152,10 +152,10 @@ export default function Builder({
       ListChecks,
     ],
     [
-      t("فرم شرکت", "Registration"),
+      t("فرم ورود", "Registration"),
       t("اطلاعات دانش‌آموز", "Student details"),
       t(
-        "فقط اطلاعاتی را بخواهید که برای شناسایی لازم دارید.",
+        "نام کافی است. اگر لازم است، اطلاعات بیشتری به فرم اضافه کنید.",
         "Ask only for the information you need.",
       ),
       Contact,
@@ -356,7 +356,7 @@ export default function Builder({
                     {
                       [
                         t("تنظیمات", "Basics"),
-                        t("گارد", "Guard"),
+                        t("نظارت", "Guard"),
                         t("سؤال‌ها", "Questions"),
                         t("فرم", "Form"),
                         t("انتشار", "Publish"),
