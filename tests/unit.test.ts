@@ -93,6 +93,9 @@ test("whole-exam prompt configures fields, policy, timing, navigation and gradin
   });
   expect(d.fields.map((f) => f.label)).toEqual(["کد", "نام"]);
   expect(parseExam(JSON.stringify(x.questions)).questions).toHaveLength(2);
+  for (const payload of [x.questions, { questions: x.questions }]) {
+    expect(parseExam(JSON.stringify(payload)).title).toBe("آزمون جدید");
+  }
 });
 test("unsafe or malformed generated settings cannot publish", () => {
   for (const bad of [

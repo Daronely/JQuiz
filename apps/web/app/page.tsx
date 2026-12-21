@@ -117,6 +117,7 @@ export default function Page() {
     [page, move] = useState(0),
     [busy, wait] = useState(false);
   const [raw, write] = useState(""),
+    [quickTitle, rename] = useState<string>(),
     [problem, show] = useState(""),
     [url, share] = useState(""),
     [menu, toggle] = useState(false);
@@ -124,6 +125,7 @@ export default function Page() {
   const req = useRef("");
   function changeText(text: string) {
     write(text);
+    rename(undefined);
     show("");
     req.current = "";
     pending.current = null;
@@ -182,6 +184,12 @@ export default function Page() {
     <Quick
       home={home}
       raw={raw}
+      title={quickTitle}
+      rename={(title) => {
+        rename(title);
+        show("");
+        req.current = "";
+      }}
       write={changeText}
       run={start}
       manual={() => {
@@ -245,10 +253,7 @@ export default function Page() {
     toggle(false);
     window.scrollTo(0, 0);
   }, [view, user]);
-  useEffect(() => {
-    const last = Math.max(0, Math.ceil(exams.length / 10) - 1);
-    if (page > last) move(last);
-  }, [exams, page]);
+
   const current = exams.find((x) => x.id === id);
   const auth = ["login", "signup", "account"].includes(view);
   const back = () => {
@@ -268,6 +273,10 @@ export default function Page() {
       x.draft.title.toLowerCase().includes(search.toLowerCase()) &&
       (!filter || state(x) === filter),
   );
+  useEffect(() => {
+    const last = Math.max(0, Math.ceil(list.length / 10) - 1);
+    if (page > last) move(last);
+  }, [list.length, page]);
   if (sort === "title")
     list.sort((a, b) => a.draft.title.localeCompare(b.draft.title));
   if (sort === "participants")

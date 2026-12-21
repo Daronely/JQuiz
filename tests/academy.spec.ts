@@ -345,3 +345,148 @@ test("Guard prevents a paste, warns, records the event and allows a normal submi
     await clean();
   }
 });
+
+test("mobile fixes: question-only paste, edit title, undo, review and bilingual answers", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const student = await browser.newPage({
+    baseURL,
+    viewport: { width: 375, height: 812 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const { clean } = await teacher(page);
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.reload();
+    await button(page, "آزمون جدید").waitFor();
+    const raw = JSON.stringify({
+      questions: [
+        {
+          type: "single",
+          question: "پایتخت ایران کجاست؟",
+          options: ["تهران", "شیراز"],
+          answer: 1,
+        },
+        {
+          type: "blank",
+          question: "آب در فشار یک اتمسفر در ___ درجهٔ سلسیوس می‌جوشد.",
+          answer: "۱۰۰",
+        },
+        {
+          type: "short",
+          question: "نام وسیله‌ای برای حمل کتاب‌ها را بنویسید.",
+          answer: "کیف",
+        },
+      ],
+    }).replace(/[\[\]]/g, (c) => "\\\\" + c);
+    await page.getByLabel("پاسخ هوش مصنوعی", { exact: true }).fill(raw);
+    const title = page.getByLabel("عنوان آزمون");
+    await expect(title).toHaveValue("آزمون جدید");
+    await title.fill("تمرین روزانه");
+    await button(page, "انتشار و دریافت لینک").click();
+    const url = await page
+      .getByLabel("Exam link")
+      .inputValue({ timeout: 30000 });
+    await student.goto(url);
+    await student.locator("[name=f0]").fill("زینب");
+    await button(student, "شروع آزمون").tap();
+    const choice = student.getByRole("radio", { name: "تهران" });
+    await choice.check();
+    await button(student, "پاک کردن پاسخ").tap();
+    await expect(choice).not.toBeChecked();
+    await button(student, "مرور").tap();
+    const last = student.locator(".student-strip button").last();
+    await last.tap();
+    await student.locator("#answer-2 input").fill("كيف");
+    await button(student, "تحویل آزمون").tap();
+    await shot(student, "review");
+    await button(student, "سؤال نشان‌دار ۱").tap();
+    await choice.check();
+    await last.tap();
+    await button(student, "تحویل آزمون").tap();
+    await button(student, "سؤال بی‌پاسخ ۲").tap();
+    await student.getByLabel("جای خالی").fill("100");
+    await button(student, "بعدی").tap();
+    await button(student, "تحویل آزمون").tap();
+    await button(student, "تحویل نهایی").tap();
+    await expect(student.locator(".scorecard")).toContainText("۱۰۰%", {
+      timeout: 30000,
+    });
+    await expect(student.locator(".receipt-name")).toHaveText("زینب");
+    await expect(student.locator(".receipt-title")).toContainText(
+      "تمرین روزانه",
+    );
+    await shot(student, "grade");
+  } finally {
+    await student.close();
+    await clean();
+  }
+});
+
+test("mobile fixes: incomplete number and lost save confirmations do not discard other answers", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.skip(
+    !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(baseURL || ""),
+    "Simulate network faults only on a test host",
+  );
+  const s = await browser.newPage({
+    baseURL,
+    viewport: { width: 360, height: 740 },
+  });
+  const { call, clean } = await teacher(page);
+  try {
+    const { slug } = await call("publish", {
+      draft: {
+        ...blank(),
+        title: "تمرین ذخیره‌سازی",
+        release: true,
+        all: true,
+        questions: [
+          item("number", "عدد دوازده و نیم را بنویسید.", "12.5"),
+          item("short", "درست یا غلط؟", "درست"),
+        ],
+      },
+    });
+    let drops = 0;
+    await s.route("**/api/v1.php", async (r) => {
+      const req = r.request().postDataJSON();
+      if (req.op === "save" && drops < 2 && req.answers["1"] === "درست") {
+        const result = await r.fetch();
+        expect(result.ok()).toBe(true);
+        expect(req.answers["0"]).toBeUndefined();
+        drops++;
+        await r.abort("failed");
+      } else await r.continue();
+    });
+    await s.goto("/e/" + slug);
+    await s.locator("[name=f0]").fill("آزمایشی");
+    await button(s, "شروع آزمون").click();
+    const number = s.locator("#answer-0 input"),
+      short = s.locator("#answer-1 input");
+    await number.fill("−");
+    await short.fill("درست");
+    await button(s, "تحویل آزمون").click();
+    await expect(s.locator("dialog[open]")).toHaveCount(0);
+    await expect(number).toHaveAttribute("aria-invalid", "true");
+    await expect.poll(() => drops, { timeout: 15000 }).toBe(2);
+    await number.fill("۱۲٫۵");
+    await expect(s.getByText("ذخیره شد", { exact: true })).toBeVisible({
+      timeout: 20000,
+    });
+    await s.reload();
+    await expect(number).toHaveValue("۱۲٫۵");
+    await expect(short).toHaveValue("درست");
+    await button(s, "تحویل آزمون").click();
+    await button(s, "تحویل نهایی").click();
+    await expect(s.locator(".scorecard")).toContainText("۱۰۰%");
+  } finally {
+    await s.close();
+    await clean();
+  }
+});

@@ -1638,3 +1638,307 @@ html:not([data-load-error]) .boot-notice a {
     visibility: visible;
   }
 }
+
+/* Quick publishing */
+.ready .quick-name {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  color: var(--accent);
+  cursor: text;
+}
+.quick-name svg {
+  width: 17px;
+  flex-shrink: 0;
+}
+.ready .quick-name input {
+  font-size: 18px;
+  font-weight: 780;
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+  padding: 5px 3px;
+  border-radius: 6px;
+  min-height: 40px;
+  text-overflow: ellipsis;
+}
+.ready .quick-name:focus-within {
+  color: var(--accent);
+}
+.ready .quick-name input:focus {
+  box-shadow: 0 2px var(--accent);
+  outline: 0;
+  background: var(--surface);
+}
+.ready .clear-import {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--muted);
+}
+.ready > .facts {
+  border-block: 1px solid var(--line);
+  padding-block: 13px;
+  gap: 14px;
+}
+.ready > .facts > span {
+  font-weight: 600;
+  color: var(--ink);
+}
+.ready > small {
+  line-height: 1.9;
+}
+.ready summary {
+  cursor: pointer;
+  min-height: 40px;
+}
+.ready details[open] ol {
+  overscroll-behavior: contain;
+}
+/* Navigating answers and reviewing a submission */
+.answer-tools,
+.result-meta span,
+.review-group b,
+.review-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.answer-tools {
+  flex: none;
+}
+.answer-tools small {
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: var(--inset);
+}
+.answer-card .answer-tools .reset-choice {
+  min-height: 36px;
+  width: 38px;
+  min-width: 0;
+  padding: 5px;
+  color: var(--muted);
+}
+.answer-tools .reset-choice:disabled {
+  visibility: hidden;
+}
+.answer-tools .reset-choice:hover {
+  color: var(--accent);
+}
+.answer-tools .reset-choice svg {
+  width: 18px;
+}
+.paper .answer-card .invalid-answer,
+.paper .answer-card .penalty {
+  color: var(--danger);
+  line-height: 1.75;
+}
+.answer-card [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.student-strip button {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.student-strip button .flag-dot {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  color: var(--gold);
+}
+.student-strip button.primary .flag-dot {
+  color: #193b36;
+}
+.student-strip button[data-flagged="true"]:not(.primary) {
+  border-color: var(--gold);
+}
+.paper .hand-in {
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.review-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 15px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.review-heading {
+  gap: 12px;
+}
+.review-heading h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.review-heading small {
+  font-size: 14px;
+}
+.review-group {
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 16px;
+  min-width: 0;
+}
+.review-group b {
+  font-size: 14px;
+  margin: 0;
+  color: var(--muted);
+}
+.review-group b svg,
+.result-meta svg {
+  width: 17px;
+  height: 17px;
+}
+.review-jumps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(41px, 1fr));
+  gap: 7px;
+  max-height: 144px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 3px;
+}
+.paper .review-jumps button {
+  padding: 0;
+  min-height: 42px;
+  width: 100%;
+  font-size: 16px;
+  background: var(--surface);
+}
+.review-group.starred b,
+.review-group.starred button {
+  color: var(--gold);
+}
+.paper .review-jumps button:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.hand-in p {
+  font-size: 14px;
+  line-height: 1.85;
+}
+.hand-in .primary {
+  flex: 1;
+}
+.finished .scorecard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 4vw, 25px);
+  text-align: start;
+  background:
+    radial-gradient(
+      circle at 75% -80%,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      transparent 80%
+    ),
+    var(--tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  padding: 16px;
+}
+.finished .scorecard[data-passed="false"] {
+  color: var(--gold);
+  background: var(--inset);
+  border-color: transparent;
+}
+.finished .scorecard h2 {
+  font-size: clamp(22px, 6.6vw, 30px);
+  letter-spacing: 0;
+}
+.finished .scorecard span {
+  font-size: 15px;
+  color: var(--ink);
+}
+.score-ring {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  flex-shrink: 0;
+}
+.score-ring img,
+.score-ring svg {
+  grid-area: 1/1;
+}
+.score-ring svg {
+  width: 100%;
+  height: auto;
+}
+.finished .result-item {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+}
+.result-meta {
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+.result-meta span {
+  padding: 2px 9px;
+  border-radius: 9px;
+  background: var(--inset);
+  gap: 5px;
+  font-weight: 650;
+}
+[data-result="full"] .result-meta span {
+  background: var(--tint);
+  color: var(--accent);
+}
+[data-result="other"] .result-meta span {
+  color: var(--gold);
+}
+.result-item p {
+  margin-block: 5px 0;
+  white-space: pre-wrap;
+}
+.result-item code {
+  display: block;
+  text-align: left;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--surface);
+}
+.result-item .comment {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+@media (max-width: 370px) {
+  .finished .scorecard {
+    padding: 12px;
+  }
+  .score-ring {
+    width: 64px;
+  }
+  .score-ring img {
+    width: 36px;
+  }
+  .review-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .review-heading h3 {
+    font-size: 16px;
+  }
+}
+
+.paper .answer-card[data-missing="true"] {
+  border-color: var(--danger);
+}

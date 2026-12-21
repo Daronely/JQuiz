@@ -81,7 +81,24 @@ test("teacher publishes and a mobile student resumes, submits and sees a release
   await expect(t.getByRole("button", { name: "بررسی" })).toBeVisible({
     timeout: 12000,
   });
+  const search = t.getByPlaceholder("جستجوی شرکت‌کننده");
+  await search.fill("بدون نتیجه");
+  await expect(
+    t.getByText("با این جست‌وجو یا فیلتر کسی پیدا نشد."),
+  ).toBeVisible();
+  await t.locator("details.exports summary").click();
+  const downloaded = t.waitForEvent("download");
+  await click(t, "JSON");
+  const download = await downloaded;
+  const { readFile } = await import("node:fs/promises");
+  expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual([]);
+  await search.fill("  آزمایش ");
   await click(t, "بررسی");
+  const grade = t.getByLabel("نمره", { exact: true });
+  await grade.fill("9999");
+  await click(t, "ثبت نمره");
+  await expect(grade).toBeFocused();
+  await expect(t.getByText(/نمرهٔ سؤال ۱ را بین/)).toBeVisible();
   await fits(t);
   await t.getByLabel("نمره", { exact: true }).fill("0");
   await click(t, "ثبت نمره");

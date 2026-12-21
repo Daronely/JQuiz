@@ -1,3 +1,4 @@
+import { Undo2 } from "lucide-react";
 import { SortAnswer, CodeAnswer, FileAnswer } from "./structured";
 import katex from "katex";
 import "katex/dist/katex.min.css";
@@ -149,6 +150,10 @@ export function Fields({ fields }: { fields: Field[] }) {
     ),
   );
 }
+export const validNumber = (value: string) =>
+  /^[+-]?(?:[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]*)?|[.٫][0-9۰-۹٠-٩]+)$/.test(
+    value.trim(),
+  );
 export const choice = (q: Q) =>
   ["boolean", "single", "multi", "image"].includes(q.type);
 export function rich(text: string) {
@@ -174,6 +179,7 @@ export function rich(text: string) {
   );
 }
 export function Answer({
+  missing,
   q,
   i,
   v = "",
@@ -181,6 +187,7 @@ export function Answer({
   slug,
   uploading,
 }: {
+  missing?: boolean;
   uploading?: (busy: boolean) => void;
   slug?: string;
   q: Q;
@@ -189,15 +196,33 @@ export function Answer({
   on: (v: string) => void;
 }) {
   return (
-    <section id={"answer-" + i} className="panel stack answer-card">
+    <section
+      id={"answer-" + i}
+      data-missing={missing}
+      className="panel stack answer-card"
+    >
       <div className="between">
         <b>
           {t("سؤال", "Question")} {num(i + 1)} {q.required ? "*" : ""}{" "}
           {q.section}
         </b>
-        <small>
-          {num(q.score)} {t("امتیاز", "pts")}
-        </small>
+        <div className="answer-tools">
+          {choice(q) && q.type !== "multi" && (
+            <button
+              type="button"
+              className="flat reset-choice"
+              disabled={!v}
+              aria-label={t("پاک کردن پاسخ", "Clear choice")}
+              title={t("پاک کردن پاسخ", "Clear choice")}
+              onClick={() => on("")}
+            >
+              <Undo2 />
+            </button>
+          )}
+          <small>
+            {num(q.score)} {t("امتیاز", "pts")}
+          </small>
+        </div>
       </div>
       <h3>
         {q.type === "blank" ? (
@@ -227,6 +252,17 @@ export function Answer({
           rich(q.title)
         )}
       </h3>
+      {missing && (
+        <small role="alert" className="invalid-answer">
+          {t("این سؤال به پاسخ نیاز دارد.", "Please answer this question.")}
+        </small>
+      )}
+      {q.penalty > 0 && (
+        <small className="penalty">
+          {t("پاسخ اشتباه", "Wrong answer")} · {num(q.penalty)}{" "}
+          {t("نمره منفی", "points deducted")}
+        </small>
+      )}
       {q.description && <p>{rich(q.description)}</p>}
       {q.type === "multi" && (
         <small className="multiple-hint">
@@ -237,9 +273,9 @@ export function Answer({
         </small>
       )}
       {/^https:\/\//.test(q.media) &&
-        (/\.mp4$/i.test(q.media) ? (
+        (/\.mp4(?:[?#]|$)/i.test(q.media) ? (
           <video controls src={q.media} />
-        ) : /\.mp3$/i.test(q.media) ? (
+        ) : /\.mp3(?:[?#]|$)/i.test(q.media) ? (
           <audio controls src={q.media} />
         ) : (
           <img src={q.media} alt={q.description} />
@@ -256,14 +292,17 @@ export function Answer({
             inputMode="decimal"
             placeholder="0.00"
             value={v}
-            onChange={(e) =>
-              on(
-                e.target.value
-                  .replace(/[^0-9۰-۹٠-٩.+−٫-]/g, "")
-                  .replace("−", "-"),
-              )
-            }
+            aria-invalid={!!v && !validNumber(v)}
+            onChange={(e) => on(e.target.value.replaceAll("−", "-"))}
           />
+          {v && !validNumber(v) && (
+            <small className="invalid-answer" role="alert">
+              {t(
+                "عدد را بدون جداکنندهٔ هزارگان بنویسید، مثلاً ۱۲٫۵",
+                "Enter a number without thousands separators, e.g. 12.5.",
+              )}
+            </small>
+          )}
         </label>
       ) : q.type === "file" ? (
         <FileAnswer

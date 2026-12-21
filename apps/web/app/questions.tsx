@@ -17,7 +17,16 @@ import {
 import { aiPrompt } from "../../../packages/exam-engine/import";
 import { question, Q, notify } from "../../../packages/shared";
 import { num, t } from "../../../packages/i18n";
-import { Input, Select, Check, N, choice, readable, rich } from "./common";
+import {
+  Input,
+  Select,
+  Check,
+  N,
+  choice,
+  readable,
+  rich,
+  validNumber,
+} from "./common";
 import type { Editor } from "./builder";
 import AI from "./ai";
 export function issue(q: Q, prior?: Q) {
@@ -31,13 +40,7 @@ export function issue(q: Q, prior?: Q) {
       "در هر سؤال فقط یک جای خالی بگذارید.",
       "Use one blank per question.",
     );
-  if (
-    q.type === "number" &&
-    q.key &&
-    !/^[+-]?(?:[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]*)?|[.٫][0-9۰-۹٠-٩]+)$/.test(
-      q.key.trim(),
-    )
-  )
+  if (q.type === "number" && q.key && !validNumber(q.key))
     return t("کلید پاسخ باید عدد باشد.", "The key must be numeric.");
   if (choice(q)) {
     if (

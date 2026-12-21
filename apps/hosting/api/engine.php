@@ -54,6 +54,12 @@ function digits($s)
         ),
     );
 }
+// Only normalize writing conventions for classroom text, never choice IDs or code.
+function classroomText($v)
+{
+    $v = strtr(digits($v), ["ي" => "ی", "ك" => "ک"]);
+    return strtolower(trim(preg_replace("/[\s\x{200C}]+/u", " ", $v)));
+}
 function mark($q, $v)
 {
     $s = $q["score"];
@@ -77,6 +83,8 @@ function mark($q, $v)
         $v = digits($v);
         $key = digits($key);
         $ok = is_numeric($v) && is_numeric($key) && (float) $v === (float) $key;
+    } elseif (in_array($q["type"], ["short", "blank"], true)) {
+        $ok = classroomText($v) === classroomText($key);
     } else {
         $ok = strtolower(trim($v)) === strtolower($key);
     }
@@ -215,6 +223,13 @@ function snapshot($a, $e)
         ]),
     );
     $out["exam"] = cleanExam($d);
+    // Let this tab recognize its own committed save after a lost response.
+    if (
+        $a["state"] === "active" &&
+        ($_SESSION["savedRev"][$a["id"]] ?? null) === $a["revision"]
+    ) {
+        $out["lastChange"] = $_SESSION["saved"][$a["id"]] ?? null;
+    }
     if ($a["state"] === "done") {
         $out["displayName"] = participantName($d["fields"], dec($a["person"]));
     }

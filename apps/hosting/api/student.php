@@ -334,6 +334,7 @@ if ($op === "event") {
 if (
     $op === "save" &&
     isset($b["changeId"]) &&
+    ($_SESSION["savedRev"][$id] ?? null) === $a["revision"] &&
     ($_SESSION["saved"][$id] ?? null) === $b["changeId"]
 ) {
     snapshot($a, $e);
@@ -453,7 +454,10 @@ if (!$d["back"] && $cursor > $a["cursor"]) {
     advance(one("SELECT * FROM attempts WHERE id=?", $id), $now, false);
 }
 if ($op === "save" && isset($b["changeId"])) {
-    $_SESSION["saved"][$id] = $b["changeId"];
+    if (is_string($b["changeId"]) && strlen($b["changeId"]) <= 64) {
+        $_SESSION["saved"][$id] = $b["changeId"];
+        $_SESSION["savedRev"][$id] = $a["revision"] + 1;
+    }
 }
 if ($op === "submit") {
     finish(getAttempt($id), "submit");

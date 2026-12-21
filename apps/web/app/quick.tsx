@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   Check,
@@ -24,7 +24,7 @@ import {
   parseExam,
 } from "../../../packages/exam-engine/quick";
 import { Draft, notify } from "../../../packages/shared";
-import { t, num, date } from "../../../packages/i18n";
+import { t, num, date, en } from "../../../packages/i18n";
 import { readable } from "./common";
 
 export function Desk({ children }: { children: React.ReactNode }) {
@@ -87,6 +87,8 @@ export function Desk({ children }: { children: React.ReactNode }) {
 export function Quick({
   home,
   raw,
+  title,
+  rename,
   write,
   run,
   manual,
@@ -96,6 +98,8 @@ export function Quick({
 }: {
   home: boolean;
   raw: string;
+  title?: string;
+  rename: (text: string) => void;
   write: (s: string) => void;
   run: (d: Draft, edit: boolean) => void;
   manual: () => void;
@@ -109,14 +113,17 @@ export function Quick({
   const source = useRef<HTMLTextAreaElement>(null),
     target = useRef<HTMLTextAreaElement>(null),
     box = useRef<HTMLElement>(null);
-  let draft: Draft | undefined,
-    err = "";
-  if (raw.trim())
+  const { parsed, err } = useMemo(() => {
+    if (!raw.trim()) return {};
     try {
-      draft = parseExam(raw);
+      return { parsed: parseExam(raw) };
     } catch (e) {
-      err = (e as Error).message;
+      return { err: (e as Error).message };
     }
+  }, [raw, en]);
+  const draft = parsed
+    ? { ...parsed, title: title?.trim() || parsed.title }
+    : undefined;
   const focusText = () => {
     edit(true);
     requestAnimationFrame(() => {
@@ -274,14 +281,34 @@ export function Quick({
           {draft && (
             <div className="ready stack" aria-live="polite">
               <div className="between">
-                <h3>{draft.title}</h3>
+                <label className="quick-name">
+                  <PenLine aria-hidden />
+                  <input
+                    aria-label={t("عنوان آزمون", "Exam title")}
+                    maxLength={140}
+                    dir="auto"
+                    value={title ?? draft.title}
+                    placeholder={draft.title}
+                    onFocus={(e) => e.currentTarget.select()}
+                    disabled={busy}
+                    onChange={(e) => rename(e.target.value)}
+                    onBlur={() => {
+                      if (title !== undefined && !title.trim())
+                        rename(draft.title);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                  />
+                </label>
                 <button
-                  className="flat"
+                  className="flat clear-import"
+                  aria-label={t("پاک کردن", "Clear")}
+                  title={t("پاک کردن", "Clear")}
                   disabled={busy}
                   onClick={() => write("")}
                 >
                   <X />
-                  {t("پاک کردن", "Clear")}
                 </button>
               </div>
               <div className="facts row">
@@ -424,7 +451,15 @@ export function LiveLink({ url, back }: { url: string; back: () => void }) {
             await navigator.clipboard.writeText(url);
             mark(true);
           } catch {
+            mark(false);
+            ref.current?.focus();
             ref.current?.select();
+            notify(
+              t(
+                "لینک انتخاب شد. از منوی گوشی یا مرورگر آن را کپی کنید.",
+                "Link selected. Copy it from your browser menu.",
+              ),
+            );
           }
         }}
       >

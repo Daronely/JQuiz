@@ -10,6 +10,8 @@ import {
   ChevronRight,
   BookOpen,
   Sparkles,
+  CircleDashed,
+  CircleCheckBig,
 } from "lucide-react";
 import {
   Session,
@@ -25,11 +27,11 @@ import {
 } from "../../../packages/shared";
 import { guard } from "../../../packages/guard";
 import { en, t, label, num, error, date } from "../../../packages/i18n";
-import { Answer, Fields, readable } from "./common";
+import { Answer, Fields, readable, validNumber, rich } from "./common";
 const tabStorage = {
   getItem(key: string) {
     try {
-      return sessionStorage.getItem(key);
+      return JSON.parse(sessionStorage.getItem(key) || "null");
     } catch {
       return null;
     }
@@ -81,7 +83,7 @@ export default function Student({
     conflict = useRef(false);
   const tab = useRef(""),
     joinId = useRef(""),
-    changeId = useRef(""),
+    unconfirmed = useRef(""),
     reloaded = useRef(false);
   const base = {
     resume:
@@ -95,22 +97,54 @@ export default function Student({
         : new URLSearchParams(location.search).get("invite"),
   };
   const storage = "jq-" + slug;
+  function remember(start: number) {
+    tabStorage.setItem(
+      storage,
+      JSON.stringify({
+        a: answers.current,
+        rev: rev.current,
+        start,
+        cursor: position.current,
+        sent: unconfirmed.current,
+      }),
+    );
+  }
   function accept(x: Session, initial = false) {
     if (initial || (x.state === "active" && !active && !dirty.current)) {
       let v = x.answers || {};
-      const temp = tabStorage.getItem(storage);
-      if (temp && x.state === "active") {
-        const b = JSON.parse(temp);
-        if (b.start === x.started && b.rev === x.revision) {
+      let cursor = x.cursor || 0;
+      const b = tabStorage.getItem(storage);
+      if (
+        x.state === "active" &&
+        b?.a &&
+        typeof b.a === "object" &&
+        Object.values(b.a).every((v) => typeof v === "string")
+      ) {
+        const acknowledged =
+          b.sent && x.lastChange === b.sent && x.revision === b.rev + 1;
+        if (
+          b.start === x.started &&
+          (b.rev === x.revision ||
+            (acknowledged && (x.exam.back || b.cursor === x.cursor)))
+        ) {
           v = b.a;
+          if (
+            x.exam.back &&
+            x.exam.skip &&
+            !x.exam.all &&
+            x.questions?.[b.cursor]
+          )
+            cursor = b.cursor;
           dirty.current = true;
           status(false);
         }
       }
       answers.current = v;
       display(v);
-      select(x.cursor || 0);
-      position.current = x.cursor || 0;
+
+      select(cursor);
+      position.current = cursor;
+      unconfirmed.current = "";
       rev.current = x.revision || 0;
     }
     if (x.state === "done") {
@@ -133,7 +167,7 @@ export default function Student({
   }
   useEffect(() => {
     const stored = tabStorage.getItem(storage + "-flags");
-    if (stored) flag(JSON.parse(stored));
+    if (Array.isArray(stored)) flag(stored.filter(Number.isInteger));
     tab.current = requestID();
     joinId.current = requestID();
     load();
@@ -143,16 +177,53 @@ export default function Student({
     pending.current = true;
     const snapshot = answers.current;
     try {
-      if (!changeId.current) changeId.current = requestID();
+      // Reconcile only the last write from this tab. A different writer still triggers a conflict.
+      if (unconfirmed.current && op !== "pulse") {
+        const current = await api<Session>("pulse", { slug });
+        if (current.state !== "active") {
+          accept(current);
+          return;
+        }
+        if (!current.exam.back && current.cursor > position.current) {
+          dirty.current = false;
+          tabStorage.removeItem(storage);
+          accept(current, true);
+          status(true);
+          return;
+        }
+        if (
+          current.lastChange === unconfirmed.current &&
+          current.revision === rev.current + 1
+        )
+          rev.current = current.revision;
+        unconfirmed.current = "";
+      }
+      const changeId = requestID();
+      if (op === "save" && s) {
+        unconfirmed.current = changeId;
+        remember(s.started);
+      }
+      const payload =
+        op === "pulse"
+          ? undefined
+          : Object.fromEntries(
+              Object.entries(snapshot).filter(
+                ([key, v]) =>
+                  s?.questions?.[+key]?.type !== "number" ||
+                  !v ||
+                  validNumber(v),
+              ),
+            );
       const x = await api<Session>(op, {
         from: position.current,
-        changeId: changeId.current,
+        changeId,
         clientId: tab.current,
         slug,
         revision: rev.current,
-        answers: op === "pulse" ? undefined : snapshot,
+        answers: payload,
         cursor,
       });
+      if (op === "save") unconfirmed.current = "";
       if (x.action) {
         if (["lock", "submit"].includes(x.action))
           accept(await api<Session>("pulse", { slug }));
@@ -171,14 +242,12 @@ export default function Student({
       ) {
         dirty.current = false;
         tabStorage.removeItem(storage);
-        changeId.current = "";
         status(true);
         accept(x, true);
         notify(t("زمان سؤال تمام شد.", "Question time expired."));
         return;
       }
       if (op !== "pulse" && x.state === "active") {
-        changeId.current = "";
         rev.current = x.revision;
         // A free-navigation student can already be on another question while a save is in flight.
         const moved = x.exam.back && x.exam.skip && cursor !== position.current;
@@ -187,18 +256,14 @@ export default function Student({
           select(x.cursor);
         }
         if (!moved && snapshot === answers.current) {
+          const incomplete =
+            payload &&
+            Object.keys(payload).length !== Object.keys(snapshot).length;
           dirty.current = false;
-          status(true);
-          tabStorage.removeItem(storage);
-        } else
-          tabStorage.setItem(
-            storage,
-            JSON.stringify({
-              a: answers.current,
-              rev: x.revision,
-              start: x.started,
-            }),
-          );
+          status(!incomplete);
+          if (incomplete) remember(x.started);
+          else tabStorage.removeItem(storage);
+        } else remember(x.started);
       }
       accept(x);
     } catch (e) {
@@ -206,8 +271,16 @@ export default function Student({
       else if (e instanceof Error && ["gone", "conflict"].includes(e.message)) {
         conflict.current = true;
         fail(error(e.message));
-      } else if (e instanceof Error && e.message === "network") connect(false);
-      else warn(e);
+      } else if (e instanceof Error && e.message === "network") {
+        connect(false);
+        if (op === "submit")
+          notify(
+            t(
+              "تحویل تأیید نشد. پس از اتصال، وضعیت آزمون را بررسی کنید.",
+              "Submission not confirmed. Check the exam when reconnected.",
+            ),
+          );
+      } else warn(e);
     } finally {
       pending.current = false;
     }
@@ -239,6 +312,7 @@ export default function Student({
     let n = 0;
     const timer = setInterval(() => {
       tick(Math.max(0, s.deadline - now()));
+      if (!navigator.onLine) return;
       if (active && dirty.current) void sync("save");
       else if (
         ++n % 5 === 0 ||
@@ -316,14 +390,35 @@ export default function Student({
     visibleCount = qs.length - (last && i < qs.length - 1 ? 1 : 0);
   function complete(j: number) {
     const value = a[j]?.trim();
-    if (!value) return false;
+    if (!value || (qs[j]?.type === "number" && !validNumber(value)))
+      return false;
     return (
       !qs[j]?.items?.length ||
       !["match", "order"].includes(qs[j].type) ||
       !value.split(",").includes("")
     );
   }
-  const answered = qs.filter((_, k) => k < visibleCount && complete(k)).length;
+  const remaining = qs.flatMap((_, k) =>
+    k < visibleCount && !complete(k) ? [k] : [],
+  );
+  const answered = visibleCount - remaining.length;
+  const invalidNumber = qs.findIndex(
+    (q, k) =>
+      k < visibleCount &&
+      (d.back || k === i) &&
+      q.type === "number" &&
+      a[k] &&
+      !validNumber(a[k]),
+  );
+  const reviewFlags = flags.filter((j) => j < visibleCount && d.back && !all);
+  function revisit(j: number) {
+    finalCheck.current?.close();
+    if (all || j === i)
+      document
+        .getElementById("answer-" + j)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    else void navigate(j);
+  }
   const missing = qs.findIndex(
     (q, j) =>
       j < visibleCount &&
@@ -333,11 +428,7 @@ export default function Student({
   );
   function pointTo(j: number) {
     requireAnswer(j);
-    if (all)
-      document
-        .getElementById("answer-" + j)
-        ?.scrollIntoView({ block: "center" });
-    else if (i !== j) void navigate(j);
+    revisit(j);
   }
   if (s.state === "form")
     return (
@@ -467,7 +558,9 @@ export default function Student({
     return (
       <div className="panel stack narrow finished">
         <div className="finish-art">
-          <img alt="" src="/academy/owl.webp" width="80" height="80" />
+          {(!s.grades || s.grades.some((g) => g.score === null)) && (
+            <img alt="" src="/academy/owl.webp" width="80" height="80" />
+          )}
           <Sparkles />
           <CircleCheck />
         </div>
@@ -486,38 +579,103 @@ export default function Student({
             {s.grades.some((g) => g.score === null) ? (
               <p>{t("در انتظار تصحیح", "Grading pending")}</p>
             ) : (
-              <div className="scorecard">
-                <h2>
-                  <bdi dir="ltr">{num(percent(s))}%</bdi> ·{" "}
-                  {percent(s) >= d.pass
-                    ? t("قبول", "Pass")
-                    : t("مردود", "Fail")}
-                </h2>
-                <span>
-                  {num(score(s))} {t("از", "of")} {num(total(s))}{" "}
-                  {t("امتیاز", "pts")}
-                </span>
+              <div className="scorecard" data-passed={percent(s) >= d.pass}>
+                <div className="score-ring" aria-hidden>
+                  <svg viewBox="0 0 80 80">
+                    <circle
+                      cx="40"
+                      cy="40"
+                      r="34"
+                      fill="none"
+                      stroke="currentColor"
+                      opacity=".16"
+                      strokeWidth="7"
+                    />
+                    <circle
+                      cx="40"
+                      cy="40"
+                      r="34"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth="7"
+                      pathLength="100"
+                      strokeDasharray={
+                        Math.max(0, Math.min(100, percent(s))) + " 100"
+                      }
+                      transform="rotate(-90 40 40)"
+                    />
+                  </svg>
+                  <img src="/academy/owl.webp" alt="" width="44" height="44" />
+                </div>
+                <div>
+                  <h2>
+                    <bdi dir="ltr">{num(percent(s))}%</bdi> ·{" "}
+                    {percent(s) >= d.pass
+                      ? t("قبول", "Pass")
+                      : t("مردود", "Fail")}
+                  </h2>
+                  <span>
+                    {num(score(s))} {t("از", "of")} {num(total(s))}{" "}
+                    {t("امتیاز", "pts")}
+                  </span>
+                </div>
               </div>
             )}
             {qs.map((q, j) => (
-              <div className="notice" key={j}>
-                <b>
-                  {num(j + 1)}. {q.title} ·{" "}
-                  {s.grades[j]?.score == null
-                    ? "—"
-                    : num(Number(s.grades[j]?.score))}
-                </b>
-                <p>
+              <div
+                className="notice result-item"
+                key={j}
+                data-result={
+                  s.grades[j]?.score == null
+                    ? "pending"
+                    : s.grades[j]?.score === q.score
+                      ? "full"
+                      : "other"
+                }
+              >
+                <div className="between result-meta">
+                  <b>
+                    {t("سؤال ", "Question ")}
+                    {num(j + 1)}
+                  </b>
+                  <span>
+                    {s.grades[j]?.score == null ? (
+                      t("در انتظار تصحیح", "Pending")
+                    ) : (
+                      <>
+                        {" "}
+                        {s.grades[j]?.score === q.score ? (
+                          <CircleCheckBig />
+                        ) : (
+                          <CircleDashed />
+                        )}
+                        {num(Number(s.grades[j]?.score))} {t("از", "of")}{" "}
+                        {num(q.score)}
+                      </>
+                    )}
+                  </span>
+                </div>
+                <b>{rich(q.type === "math" ? "$" + q.title + "$" : q.title)}</b>
+                <p className="result-answer">
                   {t("پاسخ شما", "Your answer")} ·{" "}
-                  {readable(q, s.answers[j]) || t("بی‌پاسخ", "Skipped")}
+                  {q.type === "code" && s.answers[j] ? (
+                    <code dir="ltr">{s.answers[j]}</code>
+                  ) : (
+                    readable(q, s.answers[j]) || t("بی‌پاسخ", "Skipped")
+                  )}
                 </p>
                 {q.key && (
                   <p>
                     {t("پاسخ درست", "Correct")} · {readable(q, q.key)}{" "}
                   </p>
                 )}
-                {q.explanation && <p>{q.explanation}</p>}
-                <p>{s.grades[j]?.feedback}</p>
+                {q.explanation && <p>{rich(q.explanation)}</p>}
+                {s.grades[j]?.feedback && (
+                  <p className="comment">
+                    {t("نظر معلم", "Feedback")} · {s.grades[j].feedback}
+                  </p>
+                )}
               </div>
             ))}
           </>
@@ -543,7 +701,11 @@ export default function Student({
       </div>
     );
   async function navigate(j: number) {
-    if (uploads) return;
+    if (uploads || !s) return;
+    if (invalidNumber === i && j !== i) {
+      pointTo(i);
+      return;
+    }
     if (j === i) return;
     if (d.back && d.skip && !s?.questionDeadline) {
       // Only jump locally if the server already supplied this question and allows free movement.
@@ -551,9 +713,9 @@ export default function Student({
       position.current = j;
       select(j);
       window.scrollTo(0, 0);
-      changeId.current = "";
       dirty.current = true;
       status(false);
+      remember(s.started);
       if (navigator.onLine) void sync("save", j);
       return;
     }
@@ -591,9 +753,11 @@ export default function Student({
             {online ? <Wifi /> : <WifiOff />}
             {!online
               ? t("آفلاین", "Offline")
-              : saved
-                ? t("ذخیره شد", "Saved")
-                : t("در حال ذخیره", "Saving")}
+              : invalidNumber !== -1
+                ? t("عدد ناقص", "Check number")
+                : saved
+                  ? t("ذخیره شد", "Saved")
+                  : t("در حال ذخیره", "Saving")}
           </small>
           <b className="count">
             {num(answered)} {t("از", "of")} {num(visibleCount)}
@@ -628,6 +792,15 @@ export default function Student({
             <button
               key={j}
               aria-current={j === i ? "step" : undefined}
+              title={
+                t("سؤال ", "Question ") +
+                num(j + 1) +
+                " · " +
+                (complete(j)
+                  ? t("پاسخ داده شده", "Answered")
+                  : t("بی‌پاسخ", "Unanswered"))
+              }
+              data-flagged={flags.includes(j)}
               className={j === i ? "primary" : complete(j) ? "chosen" : ""}
               disabled={
                 busy ||
@@ -637,24 +810,22 @@ export default function Student({
               onClick={() => navigate(j)}
             >
               {num(j + 1)}
-              {flags.includes(j) && <Flag />}
+              {flags.includes(j) && <Flag className="flag-dot" aria-hidden />}
             </button>
           ))}
         </div>
       )}
-      {!!flags.length && d.back && !all && (
-        <small>
-          {t("برای مرور علامت زده‌اید", "Marked for review")} ·{" "}
-          {flags.map((v) => num(v + 1)).join(t("، ", ", "))}
-        </small>
-      )}
-      {needs !== null && !complete(needs) && (
-        <div className="error" role="alert">
-          {t("ابتدا سؤال ", "Please answer question ") +
-            num(needs + 1) +
-            t(" را کامل کنید.", " first.")}
-        </div>
-      )}
+      {needs !== null &&
+        !all &&
+        needs === i &&
+        needs !== invalidNumber &&
+        !complete(needs) && (
+          <div className="error" role="alert">
+            {t("ابتدا سؤال ", "Please answer question ") +
+              num(needs + 1) +
+              t(" را کامل کنید.", " first.")}
+          </div>
+        )}
       <fieldset
         key={all ? "all" : i}
         disabled={
@@ -668,6 +839,9 @@ export default function Student({
           (q, j) =>
             (all || i === j) && (
               <Answer
+                missing={
+                  all && needs === j && invalidNumber !== j && !complete(j)
+                }
                 slug={slug}
                 key={j}
                 uploading={(active) =>
@@ -678,19 +852,11 @@ export default function Student({
                 v={a[j]}
                 on={(v) => {
                   const b = { ...answers.current, [j]: v };
-                  changeId.current = "";
                   answers.current = b;
                   display(b);
                   dirty.current = true;
                   status(false);
-                  tabStorage.setItem(
-                    storage,
-                    JSON.stringify({
-                      a: b,
-                      start: s.started,
-                      rev: rev.current,
-                    }),
-                  );
+                  remember(s.started);
                 }}
               />
             ),
@@ -702,31 +868,77 @@ export default function Student({
         aria-labelledby="final-title"
       >
         <div className="stack">
-          <h3 id="final-title">
-            {t("آزمون را تحویل می‌دهید؟", "Submit this exam?")}
-          </h3>
+          <div className="review-heading">
+            <div className="review-icon">
+              <Send />
+            </div>
+            <div>
+              <h3 id="final-title">
+                {t("آزمون را تحویل می‌دهید؟", "Submit this exam?")}
+              </h3>
+              <small>
+                {answered === visibleCount
+                  ? t(
+                      "به همهٔ سؤال‌ها پاسخ داده‌اید.",
+                      "You answered every question.",
+                    )
+                  : num(answered) +
+                    t(" پاسخ از ", " answered out of ") +
+                    num(visibleCount)}
+              </small>
+            </div>
+          </div>
+          {remaining.length > 0 && (
+            <section className="review-group">
+              <b>
+                <CircleDashed />
+                {num(remaining.length)}{" "}
+                {t("سؤال بدون پاسخ مانده است.", "question(s) unanswered.")}
+              </b>
+              {d.back && (
+                <div className="review-jumps">
+                  {remaining.map((j) => (
+                    <button
+                      key={j}
+                      aria-label={
+                        t("سؤال بی‌پاسخ ", "Unanswered question ") + num(j + 1)
+                      }
+                      onClick={() => revisit(j)}
+                    >
+                      {num(j + 1)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          {reviewFlags.length > 0 && (
+            <section className="review-group starred">
+              <b>
+                <Flag />
+                {t("برای مرور", "Marked for review")}
+              </b>
+              <div className="review-jumps">
+                {reviewFlags.map((j) => (
+                  <button
+                    key={j}
+                    aria-label={
+                      t("سؤال نشان‌دار ", "Flagged question ") + num(j + 1)
+                    }
+                    onClick={() => revisit(j)}
+                  >
+                    {num(j + 1)}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <p>
-            {answered === visibleCount
-              ? t(
-                  "به همهٔ سؤال‌ها پاسخ داده‌اید.",
-                  "You answered every question.",
-                )
-              : num(visibleCount - answered) +
-                t(
-                  " سؤال بدون پاسخ مانده است.",
-                  " question(s) unanswered.",
-                )}{" "}
             {t(
               "پس از تحویل نمی‌توانید پاسخ‌ها را تغییر دهید.",
               "Your answers cannot be edited after submission.",
             )}
           </p>
-          {flags.length > 0 && d.back && (
-            <small>
-              {t("برای مرور", "Marked for review")} ·{" "}
-              {flags.map((v) => num(v + 1)).join(t("، ", ", "))}
-            </small>
-          )}
           <div className="between">
             <button onClick={() => finalCheck.current?.close()}>
               {t("بازگشت", "Go back")}
@@ -803,6 +1015,7 @@ export default function Student({
             disabled={busy || uploads > 0}
             className="primary"
             onClick={() => {
+              if (invalidNumber >= 0) return pointTo(invalidNumber);
               if (missing >= 0) return pointTo(missing);
               if (!navigator.onLine) {
                 notify(

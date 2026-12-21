@@ -115,9 +115,9 @@ export function parseExam(text: string): Draft {
   const { guard, fields, ...config } = parsed.data;
   const draft = {
     ...blank(),
-    title: t("آزمون جدید", "New exam"),
     release: true,
     ...config,
+    title: config.title ?? t("آزمون جدید", "New exam"),
     questions,
     guard:
       presets()[

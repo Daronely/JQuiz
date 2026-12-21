@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Publish a list of questions with an editable default title. Retry initial draft creation with a request ID.
+- Let students clear a choice and revisit unanswered or flagged questions from the submission dialog when navigation allows it. Show points and teacher feedback for each released answer.
+- Reconcile interrupted saves and isolate incomplete numbers. Accept equivalent Persian, Arabic and Latin digits in short answers and blanks.
+- Apply participant filters to exports and statistics. Identify the first missing or out-of-range grade before saving.
+
 ## 0.4.0
 
 New quizzes open directly on the AI prompt, retain the response across steps and keep shuffling in exam settings. Both import paths accept eleven question types. The editor supports ordered lists, matched rows and inline blanks. The server stores each attempt's layout and grades against its own key. File uploads finish before hand-in. An optional Guard preset warns on all 15 signals. Receipts show the student's submitted name separately from the exam title. Original owl illustrations replace the previous background and mascot.

@@ -143,6 +143,7 @@ export type Session = Attempt & {
   questionDeadline: number;
   action?: string;
   finalWhen?: string;
+  lastChange?: string;
 };
 export let skew = 0;
 export const now = () => Math.floor((Date.now() + skew) / 1000);
@@ -161,6 +162,7 @@ export async function api<T = void>(op: string, p: object = {}): Promise<T> {
   const retry =
     ["me", "list", "report", "pulse"].includes(op) ||
     (op === "access" && !("resume" in p && p.resume)) ||
+    (["save", "submit"].includes(op) && "changeId" in p && !!p.changeId) ||
     (op === "join" && "joinId" in p && !!p.joinId) ||
     (["draft", "publish"].includes(op) && "requestId" in p && !!p.requestId);
   const body = JSON.stringify({ op, ...p });

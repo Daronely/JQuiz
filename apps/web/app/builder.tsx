@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  requestID,
   blank,
   Draft,
   Exam,
@@ -69,6 +70,7 @@ export default function Builder({
     [preview, peek] = useState(false);
   const id = useRef(exam?.id || ""),
     etag = useRef(exam?.etag),
+    creation = useRef(""),
     queue = useRef(Promise.resolve()),
     dirty = useRef(false),
     latest = useRef(d),
@@ -95,7 +97,9 @@ export default function Builder({
     queue.current = queue.current.then(async () => {
       status("saving");
       try {
+        if (!id.current && !creation.current) creation.current = requestID();
         const res = await api<{ id: string; etag: string }>(op, {
+          requestId: id.current ? undefined : creation.current,
           id: id.current,
           etag: etag.current,
           draft,

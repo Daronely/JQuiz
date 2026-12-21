@@ -1,5 +1,5 @@
 import { csvCell, median } from "../../../packages/exam-engine";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   api,
@@ -33,6 +33,11 @@ export default function Report({
 }) {
   const [rows, set] = useState<Attempt[]>([]),
     [detail, open] = useState<Attempt>(),
+    [grading, setGrading] = useState(false),
+    sequence = useRef(0),
+    fetching = useRef(false),
+    examLink = useRef<HTMLInputElement>(null),
+    resumeLink = useRef<HTMLInputElement>(null),
     [search, find] = useState(""),
     [invite, show] = useState(""),
     [term, filter] = useState(""),
@@ -41,9 +46,28 @@ export default function Report({
     [onlyFlag, flagged] = useState(false);
   const id = e.id,
     url = link(e.slug) + (invite ? "?invite=" + invite : "");
+  async function copy(input: HTMLInputElement | null) {
+    if (!input) return;
+    try {
+      await navigator.clipboard.writeText(input.value);
+      notify(t("کپی شد", "Copied"));
+    } catch {
+      input.focus();
+      input.select();
+      notify(
+        t(
+          "لینک انتخاب شد. از منوی گوشی یا مرورگر آن را کپی کنید.",
+          "Link selected. Copy it from your browser menu.",
+        ),
+      );
+    }
+  }
   function load() {
+    const serial = ++sequence.current;
+    fetching.current = true;
     api<Attempt[]>("report", { id })
       .then((next) => {
+        if (serial !== sequence.current) return;
         set(next);
         // Keep in-progress reviews live. Preserve unsaved feedback after grading opens.
         open((current) =>
@@ -52,12 +76,22 @@ export default function Report({
             : current,
         );
       })
-      .catch(warn);
+      .catch((e) => {
+        if (serial === sequence.current) warn(e);
+      })
+      .finally(() => {
+        if (serial === sequence.current) fetching.current = false;
+      });
   }
   useEffect(() => {
     load();
-    const timer = setInterval(load, 6000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (!fetching.current) load();
+    }, 6000);
+    return () => {
+      sequence.current++;
+      clearInterval(timer);
+    };
   }, [id]);
   function act(op: string, p: object = {}) {
     api(op, { id, ...p })
@@ -71,7 +105,13 @@ export default function Report({
   function manage(a: Attempt, action: string, p: object = {}) {
     act("manage", { attempt: a.id, action, ...p });
   }
-  const group = rows.filter((x) => !version || x.version === version);
+  const termLower = search.trim().toLowerCase();
+  const group = rows.filter(
+    (x) =>
+      (!version || x.version === version) &&
+      (!onlyFlag || x.flag) &&
+      x.person.join(" ").toLowerCase().includes(termLower),
+  );
   const events = group
     .flatMap((x) => x.events)
     .filter((x) => x.policy !== "[]");
@@ -85,7 +125,7 @@ export default function Report({
   const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
   const table = [
     ["Participant", "Status", "Score", "Total", "Percent", "Flag"],
-    ...rows.map((a) => [
+    ...group.map((a) => [
       a.person.join(" / "),
       a.state,
       a.state === "done" && a.grades.every((g) => g.score !== null)
@@ -164,7 +204,7 @@ export default function Report({
               {t("کلید", "Key")} · {readable(q, q.key)} {q.rubric}
             </small>
             {a.grades[i] && (
-              <div className="grid2">
+              <div className="grid2" id={"grade-" + i}>
                 <Input
                   type="number"
                   name={t("نمره", "Score")}
@@ -197,7 +237,43 @@ export default function Report({
         {a.state === "done" && (
           <button
             className="primary"
-            onClick={() =>
+            disabled={grading}
+            onClick={() => {
+              const invalid = a.grades.findIndex(
+                ({ score }, i) =>
+                  score === null ||
+                  !Number.isFinite(score) ||
+                  score < -a.questions[i].penalty ||
+                  score > a.questions[i].score,
+              );
+              if (invalid >= 0) {
+                const q = a.questions[invalid];
+                document
+                  .querySelector<HTMLInputElement>(
+                    "#grade-" + invalid + " input",
+                  )
+                  ?.focus();
+                notify(
+                  t(
+                    "نمرهٔ سؤال " +
+                      num(invalid + 1) +
+                      " را بین " +
+                      num(-q.penalty || 0) +
+                      " و " +
+                      num(q.score) +
+                      " وارد کنید.",
+                    "Enter a score between " +
+                      (-q.penalty || 0) +
+                      " and " +
+                      q.score +
+                      " for question " +
+                      (invalid + 1) +
+                      ".",
+                  ),
+                );
+                return;
+              }
+              setGrading(true);
               api("manage", {
                 id,
                 attempt: a.id,
@@ -210,7 +286,8 @@ export default function Report({
                   load();
                 })
                 .catch(warn)
-            }
+                .finally(() => setGrading(false));
+            }}
           >
             {t("ثبت نمره", "Save grade")}
           </button>
@@ -299,6 +376,7 @@ export default function Report({
           )}
           <input
             aria-label="Exam link"
+            ref={examLink}
             value={url}
             readOnly
             dir="ltr"
@@ -308,12 +386,7 @@ export default function Report({
             <button
               className="primary"
               disabled={e.live?.private && !invite}
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(url)
-                  .then(() => notify(t("کپی شد", "Copied")))
-                  .catch(warn)
-              }
+              onClick={() => copy(examLink.current)}
             >
               {t("کپی لینک", "Copy link")}
             </button>
@@ -364,12 +437,15 @@ export default function Report({
             {t("پیام همگانی", "Broadcast")}
           </button>
           <details className="exports">
-            <summary>{t("خروجی", "Export")}</summary>
+            <summary>
+              {t("خروجی", "Export")}
+              {group.length !== rows.length && " · " + num(group.length)}
+            </summary>
             <div className="row">
               <button onClick={() => xlsx().catch(warn)}>XLSX</button>
               <button onClick={csv}>CSV</button>
               <button
-                onClick={() => download(JSON.stringify(rows), "results.json")}
+                onClick={() => download(JSON.stringify(group), "results.json")}
               >
                 JSON
               </button>
@@ -382,12 +458,12 @@ export default function Report({
       </div>
       <div className="stats">
         {[
-          rows.length,
+          group.length,
           done.length,
-          rows.filter((x) => x.flag).length,
-          rows.filter((x) => x.state === "active").length,
-          rows.filter((x) => x.state === "waiting").length,
-          rows.filter((x) => x.state !== "done" && now() - x.seen > 20).length,
+          group.filter((x) => x.flag).length,
+          group.filter((x) => x.state === "active").length,
+          group.filter((x) => x.state === "waiting").length,
+          group.filter((x) => x.state !== "done" && now() - x.seen > 20).length,
         ].map((x, i) => (
           <div key={i} className="panel">
             <small>
@@ -417,17 +493,11 @@ export default function Report({
           <input
             dir="ltr"
             readOnly
+            ref={resumeLink}
             value={resume}
             onFocus={(e) => e.target.select()}
           />
-          <button
-            onClick={() =>
-              navigator.clipboard
-                .writeText(resume)
-                .then(() => notify(t("کپی شد", "Copied")))
-                .catch(warn)
-            }
-          >
+          <button onClick={() => copy(resumeLink.current)}>
             {t("کپی لینک ادامه", "Copy resume link")}
           </button>
         </section>
@@ -543,142 +613,145 @@ export default function Report({
       {!rows.length && (
         <p>{t("هنوز کسی شرکت نکرده است.", "No attempts yet.")}</p>
       )}
-      {group
-        .filter(
-          (x) => (!onlyFlag || x.flag) && x.person.join(" ").includes(search),
-        )
-        .map((x) => (
-          <div key={x.id} className="panel stack">
-            <div className="between">
-              <div>
-                <h3 dir="auto">
-                  {x.displayName ||
-                    x.person.filter(Boolean).join(" · ") ||
-                    t("بدون نام", "Anonymous")}{" "}
-                  {x.flag ? "⚑" : ""}
-                </h3>
-                {x.displayName && x.person.length > 1 && (
-                  <small>
-                    {x.person
-                      .map((v, i) =>
-                        v &&
-                        !x.displayName!.split(" ").includes(v) &&
-                        v !== x.displayName
-                          ? x.fields[i].label + " · " + v
-                          : "",
-                      )
-                      .filter(Boolean)
-                      .join(" / ")}
-                  </small>
-                )}
-              </div>
-              {label(x.state)} ·{" "}
-              {x.state === "done"
-                ? x.grades.some((g) => g.score === null)
-                  ? t("تصحیح لازم", "Pending")
-                  : num(score(x)) + " / " + num(total(x))
-                : num(Math.max(0, x.deadline - now())) + " s"}
-            </div>
-            <small>
-              {date(x.seen)} ·{" "}
-              {num(Object.values(x.answers).filter(Boolean).length)} /{" "}
-              {num(x.questions.length)} · {num(x.events.length)}{" "}
-              {t("رویداد", "events")} · {label(x.events[0]?.kind || "")}
-            </small>
-            <div className="row">
-              <button className="primary" onClick={() => open(x)}>
-                {t("بررسی", "Review")}
-              </button>
-              {!!x.flag && (
-                <button onClick={() => manage(x, "review")}>
-                  {t("رفع پرچم", "Clear flag")}
-                </button>
-              )}
-              {x.state !== "done" && (
-                <>
-                  <button
-                    onClick={() =>
-                      manage(x, x.state === "active" ? "lock" : "unlock")
-                    }
-                  >
-                    {x.state === "active"
-                      ? label("lock")
-                      : t("آزادسازی", "Unlock")}
-                  </button>
-                  {x.state !== "waiting" && (
-                    <>
-                      <button
-                        onClick={() => {
-                          const minutes = Number(
-                            prompt(
-                              t("زمان اضافه (دقیقه)", "Additional minutes"),
-                              "5",
-                            ),
-                          );
-                          if (minutes > 0) manage(x, "extend", { minutes });
-                        }}
-                      >
-                        {t("زمان اضافه", "Extra time")}
-                      </button>
-                      <button
-                        onClick={() =>
-                          api<string>("manage", {
-                            id,
-                            attempt: x.id,
-                            action: "resume",
-                          })
-                            .then((token) => {
-                              share(link(e.slug) + "?resume=" + token);
-                              notify(
-                                t(
-                                  "لینک ادامه بالای فهرست قرار گرفت.",
-                                  "Recovery link above the list.",
-                                ),
-                              );
-                            })
-                            .catch(warn)
-                        }
-                      >
-                        {t("لینک ادامه", "Resume link")}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => {
-                      const message = prompt(t("پیام", "Message"));
-                      if (message) manage(x, "message", { message });
-                    }}
-                  >
-                    {t("پیام", "Message")}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (
-                        confirm(
-                          t(
-                            "دسترسی این نشست برای همیشه لغو شود؟",
-                            "Permanently revoke this session?",
-                          ),
-                        )
-                      )
-                        manage(x, "revoke");
-                    }}
-                  >
-                    {t("لغو نشست", "Revoke session")}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (confirm(t("پایان؟", "End attempt?")))
-                        manage(x, "end");
-                    }}
-                  >
-                    {t("پایان", "End")}
-                  </button>
-                </>
+      {rows.length > 0 && group.length === 0 && (
+        <p role="status">
+          {t(
+            "با این جست‌وجو یا فیلتر کسی پیدا نشد.",
+            "No matching participants.",
+          )}
+        </p>
+      )}
+      {group.map((x) => (
+        <div key={x.id} className="panel stack">
+          <div className="between">
+            <div>
+              <h3 dir="auto">
+                {x.displayName ||
+                  x.person.filter(Boolean).join(" · ") ||
+                  t("بدون نام", "Anonymous")}{" "}
+                {x.flag ? "⚑" : ""}
+              </h3>
+              {x.displayName && x.person.length > 1 && (
+                <small>
+                  {x.person
+                    .map((v, i) =>
+                      v &&
+                      !x.displayName!.split(" ").includes(v) &&
+                      v !== x.displayName
+                        ? x.fields[i].label + " · " + v
+                        : "",
+                    )
+                    .filter(Boolean)
+                    .join(" / ")}
+                </small>
               )}
             </div>
+            {label(x.state)} ·{" "}
+            {x.state === "done"
+              ? x.grades.some((g) => g.score === null)
+                ? t("تصحیح لازم", "Pending")
+                : num(score(x)) + " / " + num(total(x))
+              : num(Math.max(0, x.deadline - now())) + " s"}
           </div>
-        ))}
+          <small>
+            {date(x.seen)} ·{" "}
+            {num(Object.values(x.answers).filter(Boolean).length)} /{" "}
+            {num(x.questions.length)} · {num(x.events.length)}{" "}
+            {t("رویداد", "events")} · {label(x.events[0]?.kind || "")}
+          </small>
+          <div className="row">
+            <button className="primary" onClick={() => open(x)}>
+              {t("بررسی", "Review")}
+            </button>
+            {!!x.flag && (
+              <button onClick={() => manage(x, "review")}>
+                {t("رفع پرچم", "Clear flag")}
+              </button>
+            )}
+            {x.state !== "done" && (
+              <>
+                <button
+                  onClick={() =>
+                    manage(x, x.state === "active" ? "lock" : "unlock")
+                  }
+                >
+                  {x.state === "active"
+                    ? label("lock")
+                    : t("آزادسازی", "Unlock")}
+                </button>
+                {x.state !== "waiting" && (
+                  <>
+                    <button
+                      onClick={() => {
+                        const minutes = Number(
+                          prompt(
+                            t("زمان اضافه (دقیقه)", "Additional minutes"),
+                            "5",
+                          ),
+                        );
+                        if (minutes > 0) manage(x, "extend", { minutes });
+                      }}
+                    >
+                      {t("زمان اضافه", "Extra time")}
+                    </button>
+                    <button
+                      onClick={() =>
+                        api<string>("manage", {
+                          id,
+                          attempt: x.id,
+                          action: "resume",
+                        })
+                          .then((token) => {
+                            share(link(e.slug) + "?resume=" + token);
+                            notify(
+                              t(
+                                "لینک ادامه بالای فهرست قرار گرفت.",
+                                "Recovery link above the list.",
+                              ),
+                            );
+                          })
+                          .catch(warn)
+                      }
+                    >
+                      {t("لینک ادامه", "Resume link")}
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    const message = prompt(t("پیام", "Message"));
+                    if (message) manage(x, "message", { message });
+                  }}
+                >
+                  {t("پیام", "Message")}
+                </button>
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        t(
+                          "دسترسی این نشست برای همیشه لغو شود؟",
+                          "Permanently revoke this session?",
+                        ),
+                      )
+                    )
+                      manage(x, "revoke");
+                  }}
+                >
+                  {t("لغو نشست", "Revoke session")}
+                </button>
+                <button
+                  onClick={() => {
+                    if (confirm(t("پایان؟", "End attempt?"))) manage(x, "end");
+                  }}
+                >
+                  {t("پایان", "End")}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
