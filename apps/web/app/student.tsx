@@ -153,9 +153,13 @@ export default function Student({
       if (op !== "pulse" && x.state === "active") {
         changeId.current = "";
         rev.current = x.revision;
-        position.current = x.cursor;
-        select(x.cursor);
-        if (snapshot === answers.current) {
+        // A free-navigation student can already be on another question while a save is in flight.
+        const moved = x.exam.back && x.exam.skip && cursor !== position.current;
+        if (!moved) {
+          position.current = x.cursor;
+          select(x.cursor);
+        }
+        if (!moved && snapshot === answers.current) {
           dirty.current = false;
           status(true);
           sessionStorage.removeItem(storage);
@@ -487,6 +491,18 @@ export default function Student({
     );
   async function navigate(j: number) {
     if (j === i) return;
+    if (d.back && d.skip && !s?.questionDeadline) {
+      // Only jump locally if the server already supplied this question and allows free movement.
+      if (!qs[j] || qs[j].type === "hidden") return;
+      position.current = j;
+      select(j);
+      window.scrollTo(0, 0);
+      changeId.current = "";
+      dirty.current = true;
+      status(false);
+      if (navigator.onLine) void sync("save", j);
+      return;
+    }
     if (j > i && (!d.skip || !d.back)) {
       const first = qs.findIndex(
         (q, k) => k >= i && k < j && (!d.skip || q.required) && !complete(k),

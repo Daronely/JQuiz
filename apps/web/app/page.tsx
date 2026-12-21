@@ -226,6 +226,7 @@ export default function Page() {
     localStorage.setItem("jx3-theme", dark ? "night" : "day");
   }, [dark]);
   useEffect(() => {
+    if (view !== "home") delete document.documentElement.dataset.opening;
     if (view === "dash" && user && user.role !== "student") void refresh();
     toggle(false);
     window.scrollTo(0, 0);

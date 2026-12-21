@@ -11,3 +11,5 @@ Five-step builder, external AI question import with validation, interactive scie
 ## 0.1.0
 
 Initial shared-host release with bilingual responsive exam delivery, versioned authoring, configurable monitoring, grading, analytics, a deployable static client with PHP API and automated tests. See TASKS.md for remaining work.
+
+Students can move through already loaded questions during a disconnection when both skipping and revisiting are allowed. The client keeps syncing in the background. The first paint loads only the appropriate scene and hides teacher controls on direct exam links.

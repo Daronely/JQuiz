@@ -102,7 +102,16 @@ test("create from lesson response before signup, retry safely, hand in on phone"
   await click(student, "شروع آزمون");
   await student.getByRole("radio", { name: "۱۲" }).check();
   await snap(student, "first");
+  await expect(student.getByText("ذخیره شد")).toBeVisible({ timeout: 15000 });
+  await student.context().setOffline(true);
   await click(student, "بعدی");
+  await expect(
+    student.getByRole("checkbox", { name: "۲", exact: true }),
+  ).toBeVisible();
+  await click(student, "قبلی");
+  await expect(student.getByRole("radio", { name: "۱۲" })).toBeChecked();
+  await click(student, "بعدی");
+  await student.context().setOffline(false);
   await click(student, "تحویل آزمون");
   await expect(student.getByText(/ابتدا سؤال/)).toBeVisible();
   await student.getByRole("checkbox", { name: "۲", exact: true }).check();

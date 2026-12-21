@@ -46,20 +46,6 @@ export function Desk({ children }: { children: React.ReactNode }) {
     <section className="desk">
       <div className="landscape" dir="ltr">
         <div className="art">
-          <img
-            className="night"
-            src="/jx3/dusk-tehran.webp"
-            alt=""
-            width={1536}
-            height={1024}
-          />
-          <img
-            className="morning"
-            src="/jx3/lumen-morning.webp"
-            alt=""
-            width={1536}
-            height={1024}
-          />
           <button
             className="pet"
             aria-label={t("نوازش گربه", "Pet the cat")}

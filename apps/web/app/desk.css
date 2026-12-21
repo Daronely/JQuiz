@@ -196,17 +196,24 @@ nav .links a:hover,
   width: max(100%, calc(var(--tall) * 1.5));
   aspect-ratio: 1.5;
 }
-.art img {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
+.art {
+  background: center/cover url("/jx3/lumen-morning.webp");
 }
-.night,
-.dark .morning {
+.dark .art {
+  background-image: url("/jx3/dusk-tehran.webp");
+}
+[data-opening] .view-home {
   display: none;
 }
-.dark .night {
-  display: block;
+[data-opening] body::before {
+  content: "JQuiz";
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+  font:
+    800 28px "Inter Variable",
+    sans-serif;
+  color: var(--accent);
 }
 .landscape:after {
   content: "";
