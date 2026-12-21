@@ -40,12 +40,20 @@ test("teacher publishes and a mobile student resumes, submits and sees a release
   await click(t, "آزمون جدید");
   await fits(t);
   await t.getByLabel("عنوان آزمون").fill("آزمون ریاضی");
+  await t.getByText("نمره و کارنامه", { exact: false }).first().click();
+  await t.getByLabel("نمایش فوری نمره").check();
+  await click(t, "ادامه");
+  await fits(t);
+  await click(t, "ادامه");
+  await fits(t);
+  await click(t, "نوشتن دستی");
   await t.getByLabel("متن سؤال").fill("2 + 2");
   for (let i = 1; i <= 4; i++)
     await t.getByLabel("Option " + i, { exact: true }).fill(String(i));
   await t.getByLabel("Key 4").check();
-  await click(t, "تنظیمات");
-  await t.getByLabel("نمایش فوری نمره").check();
+  await click(t, "ادامه");
+  await fits(t);
+  await click(t, "ادامه");
   await fits(t);
   await click(t, "انتشار آزمون");
   const url = await t.getByLabel("Exam link").inputValue({ timeout: 10000 });

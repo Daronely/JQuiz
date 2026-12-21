@@ -16,12 +16,17 @@
 - [x] Auto and manual grading, release controls, core statistics, JSON, CSV, XLSX and printable reports.
 - [x] Persian and English UI, responsive layouts, themes, automated tests and hosting package.
 
+## Additional shared-host work
+
+- [x] Five-stage RTL and LTR builder, step validation, live preview, focused question editor, AI prompt and strict response parser, append, replace and one-step undo.
+- [x] Fix forward-only required answers, stale teacher writes, concurrent grading, retry receipts, question masking, Persian digits, and answer keys after option shuffling.
+- [x] Interactive matching and ordering, basic bold and math formatting, per-question deadlines and conditional follow-ups. Added radio and checkbox fields, defaults, presets, late-entry windows and automatic retention.
+- [x] Guard presets, heartbeat session signals, teacher-issued single-use recovery links and separate feedback and explanation visibility.
+- [x] Version-aware score and question distributions, grade history, complete event export, sort filters, administration settings, OpenAPI command schema and Persian guide.
+
 ## Remaining work and known limits
 
-- [ ] The separate NestJS/Prisma/PostgreSQL backend, normalized question resources, Redis, BullMQ, S3/MinIO, Socket.IO and shadcn components are outside this shared-host implementation. Exam versions store question, policy and form definitions as JSON. Uploaded content is private SQLite data.
-- [ ] Full visual branching, per-question deadlines, rich text editor, interactive matching and ordering, per-question accommodations and granular late policy. Matching, ordering and blanks currently use exact text answers. Coding is manually graded. Preview shows keys.
-- [ ] More form types, templates, validation rules and defaults. Unverified guest identities cannot guarantee one attempt per person. Navigation checks constrain answer edits but do not hide future prompts.
-- [ ] Stronger concurrent session detection, cross-device recovery, durable offline queues, additional Guard actions, granular event duration, per-rule totals and complete report history. Monitoring uses polling. Fullscreen depends on browser support and is not compulsory.
-- [ ] More statistics, version-aware aggregates, notification inbox, sort controls, granular result privacy, direct PDF generation, and per-student retention schedules. Reports use the latest 300 events per attempt. Publish settings affect result visibility for the whole exam.
-- [ ] Verify mail delivery and 2FA recovery, provision administrators, add platform-wide settings and external health monitoring. Some internal labels and validation errors still need translation.
-- [ ] OpenAPI, REST resource routes, WebSocket documentation, additional fixtures, full automated deployment and restore drills. Complete load testing, independent security review and WCAG audit before high-stakes use.
+- [ ] The chosen cPanel host cannot run the specified PostgreSQL and Node services. This edition uses PHP, SQLite, private database uploads and polling. It does not include the separate NestJS/Prisma, Redis, BullMQ, S3, shadcn or WebSocket stack. Question data is versioned JSON. The HTTP API is command based.
+- [ ] General branching graphs, arbitrary rich-text editing, custom validation expressions, per-student policies, a persistent notification inbox, full browser-assisted fullscreen enforcement and more detailed event durations remain open. Print to PDF uses the browser. The preview does not run live timers or Guard.
+- [ ] Unverified guest identities cannot guarantee one attempt per person. Pending saves rely on the same tab. Browser signals do not prove cheating. Release applies across versions of a single exam.
+- [ ] Administrator provisioning and mail delivery depend on the operator. Independent security and WCAG audits, high-concurrency capacity tests, production recovery drills and automated promotion of builds to cPanel remain open.

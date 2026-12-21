@@ -14,6 +14,7 @@ export const signals = [
   "offline",
   "online",
   "reload",
+  "concurrent",
 ];
 export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
   const controller = new AbortController();

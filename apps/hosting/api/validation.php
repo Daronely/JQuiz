@@ -60,7 +60,16 @@ function validateExam($d)
         check(
             in_array(
                 $f["type"],
-                ["text", "number", "date", "tel", "email", "select"],
+                [
+                    "text",
+                    "number",
+                    "date",
+                    "tel",
+                    "email",
+                    "select",
+                    "radio",
+                    "checkbox",
+                ],
                 true,
             ) &&
                 is_bool($f["required"]) &&
@@ -86,6 +95,7 @@ function validateExam($d)
                     "offline",
                     "online",
                     "reload",
+                    "concurrent",
                 ],
                 true,
             ),
@@ -93,7 +103,7 @@ function validateExam($d)
         check(
             in_array(
                 $r["action"],
-                ["log", "warn", "confirm", "flag", "lock", "submit"],
+                ["log", "warn", "confirm", "flag", "lock", "submit", "notify"],
                 true,
             ),
         );
@@ -104,7 +114,33 @@ function validateExam($d)
                 bounded($r["grace"], 0, 86400),
         );
     }
-    foreach ($d["questions"] as $q) {
+    check(
+        bounded($d["retention"] ?? 0, 0, 3650) &&
+            bounded($d["late"] ?? 0, 0, 525600),
+    );
+    foreach ($d["questions"] as $j => $q) {
+        $when = $q["when"] ?? "";
+        check(
+            is_int($q["seconds"] ?? 0) && bounded($q["seconds"] ?? 0, 0, 43200),
+        );
+        if ($when !== "" || !empty($q["seconds"])) {
+            check(!$d["back"] && !$d["all"]);
+        }
+        if ($when !== "") {
+            $prior = $d["questions"][$j - 1] ?? [];
+            check(
+                is_string($when) &&
+                    !$d["shuffle"] &&
+                    !$d["sample"] &&
+                    empty($d["shuffleOptions"]) &&
+                    isset($prior["options"][$when]) &&
+                    in_array($prior["type"], ["single", "boolean", "image"]) &&
+                    ($prior["when"] ?? "") === "",
+            );
+        }
+        if ($q["type"] === "number" && trim($q["key"]) !== "") {
+            check(is_numeric(digits($q["key"])));
+        }
         strings($q, [
             "type",
             "title",
@@ -147,6 +183,25 @@ function validateExam($d)
                 array_is_list($q["options"]) &&
                 count($q["options"]) <= 100,
         );
+        if (!empty($q["items"])) {
+            check(
+                is_array($q["items"]) &&
+                    count($q["items"]) <= 100 &&
+                    count($q["items"]) >= 2,
+            );
+            $keys = explode(",", $q["key"]);
+            check(
+                count($keys) === count($q["items"]) &&
+                    count($keys) === count(array_unique($keys)),
+            );
+            foreach ($keys as $k) {
+                check(
+                    isset($q["items"][$k]) &&
+                        is_string($q["items"][$k]) &&
+                        trim($q["items"][$k]) !== "",
+                );
+            }
+        }
         foreach ($q["options"] as $option) {
             check(is_string($option));
         }

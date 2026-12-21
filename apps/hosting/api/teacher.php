@@ -8,7 +8,29 @@ if ($op === "list") {
         $uid,
     )->fetchAll();
     foreach ($rows as &$row) {
+        $row["etag"] = hash("sha256", $row["draft"]);
         $row["draft"] = dec($row["draft"]);
+        if ($row["version"]) {
+            $live = version([
+                "exam" => $row["id"],
+                "version" => $row["version"],
+            ]);
+            $row["live"] = array_intersect_key(
+                $live,
+                array_flip([
+                    "start",
+                    "end",
+                    "pass",
+                    "title",
+                    "private",
+                    "minutes",
+                ]),
+            );
+        }
+        $row["pending"] = one(
+            "SELECT count(*) n FROM attempts WHERE exam=? AND (flag=1 OR state='waiting')",
+            $row["id"],
+        )["n"];
         $row["draft"]["password"] = $row["draft"]["password"] ? "********" : "";
     }
     done($rows);
@@ -27,6 +49,13 @@ if (in_array($op, ["draft", "publish"]) && $id === "") {
 }
 check($e, "gone", 404);
 if (in_array($op, ["draft", "publish"])) {
+    if (isset($b["etag"])) {
+        check(
+            hash_equals(hash("sha256", $e["draft"]), $b["etag"]),
+            "draftConflict",
+            409,
+        );
+    }
     $d = $b["draft"];
     check(
         is_array($d) &&
@@ -70,7 +99,19 @@ if (in_array($op, ["draft", "publish"])) {
                         count(array_filter($q["options"], "strlen")) ===
                             count($q["options"]),
                 );
-                foreach (explode(",", $q["key"]) as $n) {
+                $keys = explode(",", $q["key"]);
+                check(
+                    count(array_unique($keys)) === count($keys) &&
+                        ($q["type"] === "multi" || count($keys) === 1),
+                    "key",
+                );
+                check(
+                    count(array_unique(array_map("trim", $q["options"]))) ===
+                        count($q["options"]) &&
+                        !in_array("", array_map("trim", $q["options"]), true),
+                    "options",
+                );
+                foreach ($keys as $n) {
                     check(isset($q["options"][$n]), "key");
                 }
             }
@@ -96,7 +137,7 @@ if (in_array($op, ["draft", "publish"])) {
     if ($op === "publish") {
         audit($op, $id);
     }
-    done(["id" => $id]);
+    done(["id" => $id, "etag" => hash("sha256", encode($d))]);
 }
 if ($op === "file") {
     $file = one(
@@ -108,6 +149,23 @@ if ($op === "file") {
     audit("download", $id);
     done($file);
 }
+if ($op === "timeline") {
+    check(
+        one(
+            "SELECT id FROM attempts WHERE exam=? AND id=?",
+            $id,
+            $b["attempt"],
+        ),
+        "gone",
+        404,
+    );
+    done(
+        query(
+            "SELECT * FROM events WHERE attempt=? ORDER BY stamp DESC",
+            $b["attempt"],
+        )->fetchAll(),
+    );
+}
 if ($op === "report") {
     $rows = query(
         "SELECT * FROM attempts WHERE exam=? ORDER BY seen DESC",
@@ -115,8 +173,19 @@ if ($op === "report") {
     )->fetchAll();
     foreach ($rows as &$a) {
         $a["questions"] = questions($a);
-        $a["fields"] = version($a)["fields"];
+        $v = version($a);
+        $a["fields"] = $v["fields"];
+        $a["pass"] = $v["pass"];
+        $a["history"] = query(
+            "SELECT stamp,detail FROM audit WHERE target=? AND action='override' ORDER BY stamp DESC",
+            $a["id"],
+        )->fetchAll();
+        $a["indices"] = array_map(
+            fn($x) => is_array($x) ? $x[0] : $x,
+            dec($a["layout"]),
+        );
         unset($a["secret"], $a["identity_key"], $a["layout"]);
+        $a["etag"] = hash("sha256", $a["grades"]);
         foreach (["person", "answers", "grades"] as $k) {
             $a[$k] = dec($a[$k]);
         }
@@ -160,7 +229,7 @@ switch ($op) {
     case "broadcast":
         query(
             "UPDATE attempts SET message=? WHERE exam=? AND state!='done'",
-            substr($b["message"], 0, 500),
+            preg_replace("/^(.{0,500}).*$/us", "$1", $b["message"]),
             $id,
         );
         break;
@@ -177,6 +246,13 @@ switch ($op) {
         if ($act === "grade") {
             check($a["state"] === "done");
             $grades = $b["grades"];
+            if (isset($b["etag"])) {
+                check(
+                    hash_equals(hash("sha256", $a["grades"]), $b["etag"]),
+                    "conflict",
+                    409,
+                );
+            }
             $qs = questions($a);
             check(count($grades) === count($qs));
             foreach ($qs as $i => $q) {
@@ -202,7 +278,19 @@ switch ($op) {
         } else {
             check($a["state"] !== "done");
             switch ($act) {
+                case "resume":
+                    check(in_array($a["state"], ["locked", "active"], true));
+                    $code = token();
+                    query(
+                        "INSERT OR REPLACE INTO resume_links VALUES(?,?,?)",
+                        hash("sha256", $code),
+                        $aid,
+                        time() + 600,
+                    );
+                    done($code);
                 case "revoke":
+                    query("DELETE FROM resume_links WHERE attempt=?", $aid);
+                    check($a["state"] !== "waiting");
                     query(
                         "UPDATE attempts SET secret=?,state='locked' WHERE id=?",
                         token(),
@@ -220,6 +308,7 @@ switch ($op) {
                     );
                     break;
                 case "extend":
+                    check($a["state"] !== "waiting");
                     check($b["minutes"] > 0 && $b["minutes"] <= 720);
                     query(
                         "UPDATE attempts SET deadline=deadline+? WHERE id=?",
@@ -252,6 +341,9 @@ switch ($op) {
                         "UPDATE attempts SET state='active' WHERE id=?",
                         $aid,
                     );
+                    if ($a["state"] === "waiting") {
+                        clockStart(getAttempt($aid), $now);
+                    }
                     break;
                 default:
                     fail();

@@ -34,12 +34,22 @@ function questions($a)
     }
     return $list;
 }
+function digits($s)
+{
+    return strtr(
+        trim($s),
+        array_combine(
+            preg_split("//u", "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", -1, PREG_SPLIT_NO_EMPTY),
+            str_split("01234567890123456789."),
+        ),
+    );
+}
 function mark($q, $v)
 {
     $s = $q["score"];
     $key = trim($q["key"]);
     if ($key === "" || in_array($q["type"], ["essay", "code"])) {
-        return null;
+        return trim($v) === "" ? 0 : null;
     }
     if (trim($v) === "") {
         return 0;
@@ -54,6 +64,8 @@ function mark($q, $v)
         }
         $ok = $n === count($good) && !$wrong;
     } elseif ($q["type"] === "number") {
+        $v = digits($v);
+        $key = digits($key);
         $ok = is_numeric($v) && is_numeric($key) && (float) $v === (float) $key;
     } else {
         $ok = strtolower(trim($v)) === strtolower($key);
@@ -78,6 +90,7 @@ function finish($a, $why)
     if ($a["state"] === "done") {
         return;
     }
+    query("DELETE FROM step_clock WHERE attempt=?", $a["id"]);
     $ans = dec($a["answers"]);
     $g = [];
     foreach (questions($a) as $i => $q) {
@@ -93,6 +106,16 @@ function finish($a, $why)
 }
 function expire()
 {
+    foreach (
+        query(
+            "SELECT a.* FROM step_clock t JOIN attempts a ON a.id=t.attempt WHERE a.state='active' AND t.deadline<=? AND a.deadline>? LIMIT 100",
+            time(),
+            time(),
+        )->fetchAll()
+        as $a
+    ) {
+        advanceExpired($a);
+    }
     foreach (
         query(
             "SELECT * FROM attempts WHERE state!='done' AND deadline<=? LIMIT 100",
@@ -111,7 +134,7 @@ function getAttempt($id)
         finish($a, "timeout");
         return getAttempt($id);
     }
-    return $a;
+    return advanceExpired($a);
 }
 function cleanExam($d)
 {
@@ -133,21 +156,53 @@ function snapshot($a, $e)
         ]),
     );
     $out["exam"] = cleanExam($d);
+    $out["questionDeadline"] =
+        one("SELECT deadline FROM step_clock WHERE attempt=?", $a["id"])[
+            "deadline"
+        ] ?? 0;
     if (
         $a["state"] === "active" ||
         ($a["state"] === "done" && $e["released"])
     ) {
         $out["answers"] = dec($a["answers"]);
         $qs = questions($a);
-        foreach ($qs as &$q) {
+        foreach ($qs as $j => &$q) {
+            if (!$d["back"] && $a["state"] === "active" && $j > $a["cursor"]) {
+                $q = [
+                    "title" => "",
+                    "score" => $q["score"],
+                    "type" => "hidden",
+                ];
+                continue;
+            }
+            unset($q["when"]);
+            if (
+                $j === $a["cursor"] &&
+                isset($qs[$j + 1]) &&
+                $j + 2 === count($qs) &&
+                ($qs[$j + 1]["when"] ?? "") !== ""
+            ) {
+                $out["finalWhen"] = $qs[$j + 1]["when"];
+            }
             if ($a["state"] !== "done" || !$d["showKey"]) {
-                unset($q["key"], $q["explanation"]);
+                unset($q["key"]);
+            }
+            if (
+                $a["state"] !== "done" ||
+                !($d["showExplanation"] ?? $d["showKey"])
+            ) {
+                unset($q["explanation"]);
             }
             unset($q["rubric"]);
         }
         $out["questions"] = $qs;
         if ($a["state"] === "done") {
             $out["grades"] = dec($a["grades"]);
+            if (!($d["showFeedback"] ?? true)) {
+                foreach ($out["grades"] as &$grade) {
+                    unset($grade["feedback"]);
+                };
+            }
         }
     }
     done($out);

@@ -8,5 +8,5 @@ COPY apps/web/out/ /var/www/localhost/htdocs/
 RUN chmod -R a+rX /var/www/localhost/htdocs
 VOLUME /data
 EXPOSE 80
-HEALTHCHECK CMD wget -qO- 'http://127.0.0.1/api/v1.php?health' | grep -q '"ok":true'
+HEALTHCHECK CMD wget -Y off -qO- 'http://127.0.0.1/api/v1.php?health' | grep -q '"ok":true'
 CMD ["httpd","-D","FOREGROUND"]

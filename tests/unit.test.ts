@@ -16,3 +16,40 @@ test("join links retain only the code and optional invitation", () => {
   ).toBe(code + "?invite=" + code);
   expect(joinCode.safeParse(code + "/extra").success).toBe(false);
 });
+import {
+  parseQuestions,
+  template,
+  aiPrompt,
+} from "../packages/exam-engine/import";
+test("AI prompt sample and fenced responses map one-based answers to the grading keys", () => {
+  const source = JSON.stringify(template);
+  expect(aiPrompt()).toContain("questions");
+  expect(
+    parseQuestions("```json\n" + source + "\n```").map((q) => q.key),
+  ).toEqual(["2", "0,2", ""]);
+  expect(
+    parseQuestions(
+      JSON.stringify([{ ...template.questions[0], answer: "۳", score: "۲٫۵" }]),
+    )[0],
+  ).toMatchObject({ key: "2", score: 2.5 });
+});
+test("invalid AI output fails atomically and never trusts a provided key", () => {
+  for (const bad of [
+    { answer: 0 },
+    { answer: 5 },
+    { answer: [1, 2] },
+    { score: -1 },
+    { options: ["x", "x"] },
+    { answer: undefined, key: "0" },
+  ]) {
+    expect(() =>
+      parseQuestions(
+        JSON.stringify([
+          template.questions[0],
+          { ...template.questions[0], ...bad },
+        ]),
+      ),
+    ).toThrow();
+  }
+  expect(() => parseQuestions("not json")).toThrow();
+});

@@ -4,7 +4,7 @@ ini_set("display_errors", "0");
 umask(0077);
 $local = in_array(
     $_SERVER["HTTP_HOST"] ?? "",
-    ["localhost:3000", "127.0.0.1:3000"],
+    ["localhost:3000", "127.0.0.1:3000", "127.0.0.1:3010"],
     true,
 );
 header("Content-Type: application/json; charset=utf-8");
@@ -85,10 +85,17 @@ if ((int) $db->query("PRAGMA user_version")->fetchColumn() < 2) {
         file_get_contents(__DIR__ . "/002.sql") . "PRAGMA user_version=2;",
     );
 }
+if ((int) $db->query("PRAGMA user_version")->fetchColumn() < 3) {
+    $db->exec(
+        file_get_contents(__DIR__ . "/003.sql") . "PRAGMA user_version=3;",
+    );
+}
 require __DIR__ . "/engine.php";
+require __DIR__ . "/sequence.php";
 if (PHP_SAPI === "cli") {
     $db->exec("BEGIN IMMEDIATE");
     expire();
+    pruneAttempts();
     done();
 }
 if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["health"])) {
@@ -186,6 +193,13 @@ if (in_array($op, ["login", "signup"])) {
     );
     $u = one("SELECT * FROM users WHERE email=?", $email);
     if ($op === "signup") {
+        check(
+            !one(
+                "SELECT key FROM settings WHERE key='pauseSignup' AND value='1'",
+            ),
+            "disabled",
+            403,
+        );
         check(!$u, "taken");
         check(
             strlen($pass) >= 10 &&
@@ -255,8 +269,24 @@ if ($op === "account") {
     done();
 }
 if ($user["role"] === "admin") {
+    if ($op === "registration") {
+        query(
+            "INSERT OR REPLACE INTO settings VALUES('pauseSignup',?)",
+            $b["pause"] ?? false ? "1" : "0",
+        );
+        audit("registration", $uid, ["paused" => $b["pause"] ?? false]);
+        done();
+    }
     if ($op === "admin") {
         done([
+            "paused" => !!one(
+                "SELECT key FROM settings WHERE key='pauseSignup' AND value='1'",
+            ),
+            "active" => one(
+                "SELECT count(*) n FROM attempts WHERE state='active'",
+            )["n"],
+            "storage" => round(filesize($path . "/db.sqlite") / 1048576, 2),
+            "mail" => function_exists("mail"),
             "users" => query(
                 "SELECT id,name,email,role,blocked FROM users LIMIT 500",
             )->fetchAll(),
@@ -267,6 +297,10 @@ if ($user["role"] === "admin") {
         ]);
     }
     if ($op === "block") {
+        query(
+            "UPDATE security SET epoch=epoch+1 WHERE uid IN (SELECT id FROM users WHERE id=? AND role!='admin')",
+            $id,
+        );
         query(
             "UPDATE users SET blocked=1-blocked WHERE id=? AND role!='admin'",
             $id,

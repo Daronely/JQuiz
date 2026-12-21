@@ -16,6 +16,7 @@ export type Field = {
   options: string;
   hint: string;
   placeholder: string;
+  initial?: string;
 };
 export type Rule = {
   action: string;
@@ -40,6 +41,9 @@ export const question = () => ({
   required: false,
   explanation: "",
   rubric: "",
+  seconds: 0,
+  when: "",
+  items: [] as string[],
 });
 export type Q = ReturnType<typeof question>;
 export const field = (): Field => ({
@@ -63,6 +67,11 @@ export const blank = () => ({
   pass: 50,
   release: false,
   showKey: false,
+  showFeedback: true,
+  showExplanation: false,
+  late: 0,
+  retention: 0,
+  review: true,
   shuffle: false,
   shuffleOptions: false,
   sample: 0,
@@ -81,6 +90,12 @@ export const blank = () => ({
 });
 export type Draft = ReturnType<typeof blank>;
 export type Exam = {
+  etag?: string;
+  pending: number;
+  live?: Pick<
+    Draft,
+    "title" | "pass" | "private" | "start" | "end" | "minutes"
+  >;
   id: string;
   slug: string;
   draft: Draft;
@@ -92,6 +107,11 @@ export type Exam = {
 };
 export type Grade = { score: number | null; feedback: string };
 export type Attempt = {
+  version: number;
+  pass: number;
+  indices: number[];
+  history: { stamp: number; detail: string }[];
+  etag: string;
   revision: number;
   id: string;
   state: string;
@@ -113,6 +133,9 @@ export type Session = Attempt & {
   exam: Draft;
   protected: boolean;
   count: number;
+  questionDeadline: number;
+  action?: string;
+  finalWhen?: string;
 };
 export let skew = 0;
 export const now = () => Math.floor((Date.now() + skew) / 1000);
@@ -121,7 +144,7 @@ export async function api<T = void>(op: string, p: object = {}): Promise<T> {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-JQuiz": "1" },
     body: JSON.stringify({ op, ...p }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout?.(20000),
   }).catch(() => {
     throw Error("network");
   });

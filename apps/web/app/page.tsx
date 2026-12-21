@@ -4,18 +4,12 @@ import { useEffect, useState } from "react";
 import {
   Moon,
   Sun,
-  ArrowLeft,
-  ArrowRight,
   GraduationCap,
-  ShieldCheck,
-  ChartNoAxesCombined,
-  Layers,
   LogOut,
   KeyRound,
   Globe,
   Check,
   Plus,
-  Clock3,
   BookOpen,
 } from "lucide-react";
 import { api, User, Exam, now, notify, warn } from "../../../packages/shared";
@@ -25,118 +19,16 @@ import Builder from "./builder";
 import Student from "./student";
 import Report from "./report";
 import { Select } from "./common";
-function Art() {
-  return (
-    <div className="art" aria-hidden dir="ltr">
-      <div className="planet" />
-      <div className="sheet">
-        <div className="clip" />
-        <div className="row">
-          <i />
-          <strong>JQuiz</strong>
-          <small>01 / 04</small>
-        </div>
-        <div className="line" />
-        <div className="line short" />
-        {["A", "B", "C", "D"].map((x) => (
-          <div key={x} className={"ans " + x}>
-            <b>{x}</b>
-            <span />
-            {x === "B" && <Check />}
-          </div>
-        ))}
-      </div>
-      <div className="clock">
-        <Clock3 /> 24:58
-      </div>
-      <div className="seal">
-        <Check />
-      </div>
-      <em>✦</em>
-      <em>✦</em>
-      <div className="pencil" />
-    </div>
-  );
-}
-function Home({ go }: { go: (s: string) => void }) {
-  return (
-    <>
-      <section className="hero">
-        <div className="stack">
-          <div className="kicker" dir="ltr">
-            <span /> Your Exam, Your Rules.
-          </div>
-          <h1>
-            {t("آزمون شما،", "Your exam,")}
-            <br />
-            <strong>{t("قوانین شما.", "your rules.")}</strong>
-          </h1>
-          <p>
-            {t(
-              "آزمون آنلاین بسازید، با یک لینک به اشتراک بگذارید و پیشرفت دانش‌آموزان را لحظه‌به‌لحظه ببینید.",
-              "Create an online exam, share a link and follow each student’s progress as it happens.",
-            )}
-          </p>
-          <div className="row">
-            <button className="primary big" onClick={() => go("signup")}>
-              {t("ساخت آزمون", "Create an exam")}
-              {en ? <ArrowRight /> : <ArrowLeft />}
-            </button>
-            <button className="big" onClick={() => go("join")}>
-              <GraduationCap />
-              {t("شرکت در آزمون", "Join exam")}
-            </button>
-          </div>
-        </div>
-        <Art />
-      </section>
-      <div className="features" id="features">
-        {[
-          [
-            Layers,
-            t("طراحی انعطاف‌پذیر", "Flexible design"),
-            t(
-              "از سؤال‌های چندگزینه‌ای تا پاسخ تشریحی، با نمره‌دهی دلخواه.",
-              "Mix multiple choice and essays with custom scoring.",
-            ),
-          ],
-          [
-            ShieldCheck,
-            t("نظارت شفاف", "Transparent monitoring"),
-            t(
-              "قوانین آزمون را مشخص کنید و رویدادها را مرور کنید.",
-              "Set exam rules and review browser events.",
-            ),
-          ],
-          [
-            ChartNoAxesCombined,
-            t("گزارش عملکرد", "Performance reports"),
-            t(
-              "نمرات، درصد قبولی و عملکرد هر سؤال را بررسی کنید.",
-              "Explore grades, pass rates and question performance.",
-            ),
-          ],
-        ].map(([Icon, title, body]) => {
-          const I = Icon as typeof Layers;
-          return (
-            <article key={String(title)}>
-              <I />
-              <div>
-                <h3>{String(title)}</h3>
-                <p>{String(body)}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </>
-  );
-}
+import Home from "./home";
 function Admin() {
   const [data, set] = useState<{
     users: User[];
     logs: { action: string; stamp: number; target: string }[];
     exams: number;
+    active: number;
+    mail: boolean;
+    storage: number;
+    paused: boolean;
   }>();
   const load = () =>
     api<NonNullable<typeof data>>("admin").then(set).catch(warn);
@@ -148,6 +40,28 @@ function Admin() {
       <h2>
         {t("مدیریت", "Administration")} · {data?.exams}
       </h2>
+      {data && (
+        <div className="panel stack">
+          <h3>{t("وضعیت سامانه", "System health")}</h3>
+          <p>
+            {t("نشست‌های فعال", "Active sessions")} · {num(data.active)} |
+            SQLite · {num(data.storage)} MB |{" "}
+            {t("سرویس ارسال ایمیل", "Mail function")} ·{" "}
+            {data.mail ? t("موجود", "Available") : t("غیرفعال", "Unavailable")}
+          </p>
+          <button
+            onClick={() =>
+              api("registration", { pause: !data.paused })
+                .then(load)
+                .catch(warn)
+            }
+          >
+            {data.paused
+              ? t("باز کردن ثبت‌نام", "Open registration")
+              : t("توقف ثبت‌نام جدید", "Pause signups")}
+          </button>
+        </div>
+      )}
       {data?.users.map((u) => (
         <div className="panel between" key={u.id}>
           {u.email} · {label(u.role)}
@@ -177,6 +91,7 @@ export default function Page() {
     [toast, msg] = useState(""),
     [exams, set] = useState<Exam[]>([]),
     [id, pick] = useState(""),
+    [sort, order] = useState("recent"),
     [search, find] = useState(""),
     [filter, filterBy] = useState(""),
     [page, move] = useState(0),
@@ -217,15 +132,19 @@ export default function Page() {
     if (view === "dash" && user && user.role !== "student") void refresh();
     window.scrollTo(0, 0);
   }, [view, user]);
+  useEffect(() => {
+    const last = Math.max(0, Math.ceil(exams.length / 10) - 1);
+    if (page > last) move(last);
+  }, [exams, page]);
   const current = exams.find((x) => x.id === id);
   const auth = ["login", "signup", "account"].includes(view);
   const back = () => go(slug ? "exam" : user ? "dash" : "home");
   const state = (e: Exam) =>
     e.status !== "published"
       ? e.status
-      : e.draft.end && e.draft.end < now()
+      : (e.live || e.draft).end && (e.live || e.draft).end < now()
         ? "close"
-        : e.draft.start > now()
+        : (e.live || e.draft).start > now()
           ? "scheduled"
           : "active";
   const list = exams.filter(
@@ -233,15 +152,19 @@ export default function Page() {
       x.draft.title.toLowerCase().includes(search.toLowerCase()) &&
       (!filter || state(x) === filter),
   );
+  if (sort === "title")
+    list.sort((a, b) => a.draft.title.localeCompare(b.draft.title));
+  if (sort === "participants")
+    list.sort((a, b) => b.participants - a.participants);
   const teacher = user && user.role !== "student";
   return (
-    <div lang={english ? "en" : "fa"}>
+    <div className={"view-" + view} lang={english ? "en" : "fa"}>
       <header>
         <nav>
           <button
             className="brand flat"
             onClick={() => {
-              if (view === "exam") return;
+              if (view === "exam" || view === "edit") return;
               back();
             }}
             dir="ltr"
@@ -278,6 +201,7 @@ export default function Page() {
               {dark ? <Sun /> : <Moon />}
             </button>
             {view !== "exam" &&
+              view !== "edit" &&
               (user ? (
                 <>
                   <button
@@ -369,7 +293,13 @@ export default function Page() {
             {view !== "account" ? (
               <label>
                 {t("ایمیل", "Email")}
-                <input type="email" name="email" required dir="ltr" />
+                <input
+                  autoComplete="email"
+                  type="email"
+                  name="email"
+                  required
+                  dir="ltr"
+                />
               </label>
             ) : (
               <label>
@@ -383,6 +313,9 @@ export default function Page() {
                 type="password"
                 dir="ltr"
                 name="password"
+                autoComplete={
+                  view === "login" ? "current-password" : "new-password"
+                }
                 minLength={10}
                 required
               />
@@ -447,8 +380,8 @@ export default function Page() {
           </form>
         )}
         {view === "dash" && (
-          <section className="stack">
-            <div className="between">
+          <section className="stack dashboard">
+            <div className="between welcome">
               <h2>
                 {t("سلام، ", "Hello, ")}
                 {user?.name}
@@ -479,6 +412,30 @@ export default function Page() {
             </div>
             {teacher && (
               <>
+                {exams.some((x) => x.pending > 0) && (
+                  <details className="panel">
+                    <summary>
+                      {t("نیاز به بررسی", "Needs attention")} ·{" "}
+                      {num(exams.reduce((n, x) => n + x.pending, 0))}
+                    </summary>
+                    <div className="stack">
+                      {exams
+                        .filter((x) => x.pending)
+                        .map((x) => (
+                          <button
+                            key={x.id}
+                            onClick={() => {
+                              pick(x.id);
+                              go("report");
+                            }}
+                          >
+                            {x.live?.title} · {num(x.pending)}{" "}
+                            {t("در انتظار یا علامت‌دار", "waiting or flagged")}
+                          </button>
+                        ))}
+                    </div>
+                  </details>
+                )}
                 <div className="stats">
                   {[
                     exams.length,
@@ -501,7 +458,21 @@ export default function Page() {
                 </div>
                 <div className="between">
                   <h3>{t("آزمون‌های من", "My exams")}</h3>
-                  <div className="row">
+                  <div className="row filters">
+                    <select
+                      aria-label={t("مرتب‌سازی", "Sort")}
+                      value={sort}
+                      onChange={(e) => {
+                        order(e.target.value);
+                        move(0);
+                      }}
+                    >
+                      <option value="recent">{t("جدیدترین", "Latest")}</option>
+                      <option value="title">{t("عنوان", "Title")}</option>
+                      <option value="participants">
+                        {t("بیشترین شرکت", "Most attempts")}
+                      </option>
+                    </select>
                     <input
                       placeholder={t("جستجو", "Search")}
                       value={search}
@@ -531,14 +502,43 @@ export default function Page() {
                 {!list.length && (
                   <div className="panel empty">
                     <BookOpen />
-                    {t("آزمونی پیدا نشد", "No exams found")}
+                    {exams.length ? (
+                      t("آزمونی پیدا نشد", "No exams found")
+                    ) : (
+                      <>
+                        <h3>
+                          {t(
+                            "اولین آزمونتان را بسازید",
+                            "Create your first exam",
+                          )}
+                        </h3>
+                        <p>
+                          {t(
+                            "در پنج مرحله از انتخاب عنوان تا دریافت لینک کلاس همراهتان هستیم.",
+                            "Five short steps take you from a title to a shareable link.",
+                          )}
+                        </p>
+                        <button
+                          className="primary"
+                          onClick={() => {
+                            pick("");
+                            go("edit");
+                          }}
+                        >
+                          {t("شروع طراحی", "Get started")}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
                 {list.slice(page * 10, page * 10 + 10).map((x) => (
-                  <article className="panel between" key={x.id}>
+                  <article className="panel between exam-row" key={x.id}>
                     <div>
                       <small>
-                        {label(state(x))} · {date(x.modified)}
+                        <span className={"tag " + state(x)}>
+                          {label(state(x))}
+                        </span>{" "}
+                        {date(x.modified)}
                       </small>
                       <h3>{x.draft.title || label("draft")}</h3>
                       <small>
@@ -610,7 +610,7 @@ export default function Page() {
             bank={exams.flatMap((e) => e.draft.questions)}
             back={back}
             published={async (id) => {
-              await refresh();
+              set(await api<Exam[]>("list"));
               pick(id);
               go("report");
             }}

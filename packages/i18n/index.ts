@@ -26,6 +26,12 @@ export function label(s: string) {
     waiting: "اتاق انتظار",
     done: "تحویل شده",
     scheduled: "زمان‌بندی شده",
+    concurrent: "نشست هم‌زمان",
+    notify: "اطلاع به معلم",
+    checkbox: "چند انتخاب",
+    radio: "تک انتخاب",
+    questionTimeout: "پایان زمان سؤال",
+    resumed: "ادامه با لینک معلم",
     file: "ارسال فایل",
     math: "ریاضی",
     single: "تک‌گزینه‌ای",
@@ -79,6 +85,16 @@ export function error(s: string) {
   return (
     (
       {
+        draftConflict: t(
+          "این آزمون در پنجرهٔ دیگری تغییر کرده است. پیش از ادامه نسخهٔ جدید را باز کنید.",
+          "Another editor saved changes. Reopen this exam.",
+        ),
+        options: t(
+          "گزینه‌های تکراری یا خالی را اصلاح کنید.",
+          "Check duplicate or missing options.",
+        ),
+        navigation: t("این جابه‌جایی مجاز نیست.", "Navigation is restricted."),
+        disabled: t("عضویت موقتاً بسته است.", "Registration paused."),
         otp: t("کد رمزساز معتبر لازم است", "Valid authenticator code required"),
         invalid: t(
           "اطلاعات واردشده را بررسی کنید",

@@ -132,3 +132,141 @@ test("server deadline overrides a late answer", async ({ baseURL }) => {
   await call(a, "delete", { id });
   await call(a, "removeAccount", { old: password });
 });
+test("required one-way navigation, stale teacher edits and shuffled grading", async ({
+  baseURL,
+}) => {
+  const context = () =>
+    request.newContext({
+      baseURL,
+      proxy:
+        baseURL?.startsWith("https:") && process.env.HTTPS_PROXY
+          ? { server: process.env.HTTPS_PROXY }
+          : undefined,
+    });
+  const a = await context(),
+    s = await context(),
+    password = randomUUID();
+  await call(a, "signup", {
+    name: "QA",
+    email: randomUUID() + "@example.invalid",
+    password,
+  });
+  const draft = {
+    ...blank(),
+    title: "QA",
+    back: false,
+    release: true,
+    shuffleOptions: true,
+    questions: [
+      {
+        ...question(),
+        title: "1+1",
+        options: ["2", "8"],
+        key: "0",
+        required: true,
+      },
+      { ...question(), title: "3+3", type: "number", key: "۶" },
+    ],
+  };
+  const { id, etag } = await call(a, "publish", { draft });
+  const [{ slug }] = await call(a, "list");
+  await call(a, "draft", { id, etag, draft: { ...draft, title: "Next" } });
+  await call(a, "draft", { id, etag, draft }, 409);
+  const x = await call(s, "join", { slug, person: ["A"] });
+  await call(s, "save", { slug, cursor: 1, revision: 0, answers: {} }, 422);
+  const v = String(x.questions[0].options.indexOf("2"));
+  const save = {
+    slug,
+    cursor: 1,
+    revision: 0,
+    answers: [v],
+    changeId: randomUUID(),
+  };
+  await call(s, "save", save);
+  expect((await call(s, "save", save)).revision).toBe(1);
+  const result = await call(s, "submit", {
+    slug,
+    cursor: 1,
+    revision: 1,
+    answers: [v, "6"],
+  });
+  expect(result.grades.map((g: { score: number }) => g.score)).toEqual([1, 1]);
+  await call(a, "delete", { id });
+  await call(a, "removeAccount", { old: password });
+});
+test("private links, timed and conditional questions, recovery and online revisions", async ({
+  baseURL,
+}) => {
+  const context = () =>
+    request.newContext({
+      baseURL,
+      proxy:
+        baseURL?.startsWith("https:") && process.env.HTTPS_PROXY
+          ? { server: process.env.HTTPS_PROXY }
+          : undefined,
+    });
+  const a = await context(),
+    s = await context(),
+    second = await context(),
+    password = randomUUID();
+  await call(a, "signup", {
+    name: "QA",
+    email: randomUUID() + "@example.invalid",
+    password,
+  });
+  const draft = {
+    ...blank(),
+    title: "QA timed",
+    back: false,
+    private: true,
+    release: true,
+    questions: [
+      { ...question(), title: "Choose a route", options: ["A", "B"], key: "0" },
+      {
+        ...question(),
+        title: "Conditional",
+        when: "1",
+        type: "short",
+        key: "hidden-key",
+      },
+      { ...question(), title: "Final", seconds: 4, type: "short", key: "x" },
+    ],
+  };
+  const { id } = await call(a, "publish", { draft });
+  const [{ slug }] = await call(a, "list");
+  await call(s, "access", { slug }, 403);
+  const invite = await call(a, "invite", { id });
+  const joined = await call(s, "join", { slug, invite, person: ["A"] });
+  expect(joined.questions[1].title).toBe("");
+  await call(second, "join", { slug, invite, person: ["B"] }, 403);
+  const [attempt] = await call(a, "report", { id });
+  const resume = await call(a, "manage", {
+    id,
+    attempt: attempt.id,
+    action: "resume",
+  });
+  await call(second, "access", { slug, resume });
+  await call(s, "pulse", { slug }, 404);
+  const next = await call(second, "save", {
+    slug,
+    cursor: 1,
+    revision: 0,
+    answers: ["0"],
+  });
+  expect(next.questions.map((q: { title: string }) => q.title)).toEqual([
+    "Choose a route",
+    "Final",
+  ]);
+  expect(next.questionDeadline).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 5100));
+  const result = await call(second, "submit", {
+    slug,
+    cursor: 1,
+    revision: 1,
+    answers: ["0", "x"],
+  });
+  expect(result.state).toBe("done");
+  expect(result.grades.map((g: { score: number }) => g.score)).toEqual([1, 0]);
+  await call(a, "delete", { id });
+  await call(a, "removeAccount", { old: password });
+});

@@ -35,7 +35,10 @@ export default function Report({
     [detail, open] = useState<Attempt>(),
     [search, find] = useState(""),
     [invite, show] = useState(""),
-    [term, filter] = useState("");
+    [term, filter] = useState(""),
+    [resume, share] = useState(""),
+    [version, choose] = useState(0),
+    [onlyFlag, flagged] = useState(false);
   const id = e.id,
     url = link(e.slug) + (invite ? "?invite=" + invite : "");
   function load() {
@@ -68,7 +71,14 @@ export default function Report({
   function manage(a: Attempt, action: string, p: object = {}) {
     act("manage", { attempt: a.id, action, ...p });
   }
-  const done = rows.filter((a) => a.state === "done"),
+  const group = rows.filter((x) => !version || x.version === version);
+  const events = group
+    .flatMap((x) => x.events)
+    .filter((x) => x.policy !== "[]");
+  const distribution = new Map<string, number>();
+  for (const entry of events)
+    distribution.set(entry.kind, (distribution.get(entry.kind) || 0) + 1);
+  const done = group.filter((a) => a.state === "done"),
     graded = done.filter((a) => a.grades.every((g) => g.score !== null)),
     scores = graded.map(percent).sort((a, b) => a - b),
     n = scores.length;
@@ -78,9 +88,13 @@ export default function Report({
     ...rows.map((a) => [
       a.person.join(" / "),
       a.state,
-      score(a),
+      a.state === "done" && a.grades.every((g) => g.score !== null)
+        ? score(a)
+        : "",
       total(a),
-      a.state === "done" ? percent(a) : "",
+      a.state === "done" && a.grades.every((g) => g.score !== null)
+        ? percent(a)
+        : "",
       a.flag,
     ]),
   ];
@@ -185,6 +199,7 @@ export default function Report({
                 attempt: a.id,
                 action: "grade",
                 grades: a.grades,
+                etag: a.etag,
               })
                 .then(() => {
                   open(undefined);
@@ -196,7 +211,34 @@ export default function Report({
             {t("ثبت نمره", "Save grade")}
           </button>
         )}
-        <h3>JQuiz Guard</h3>
+        {!!a.history.length && (
+          <details className="panel">
+            <summary>{t("سابقهٔ تغییر نمره", "Grade history")}</summary>
+            {a.history.map((item, j) => {
+              const entry = JSON.parse(item.detail);
+              return (
+                <p key={j}>
+                  {date(item.stamp)} ·{" "}
+                  <bdi dir="ltr">
+                    {entry.before.join(", ")} → {entry.after.join(", ")}
+                  </bdi>
+                </p>
+              );
+            })}
+          </details>
+        )}
+        <div className="between">
+          <h3>JQuiz Guard</h3>
+          <button
+            onClick={() =>
+              api("timeline", { id, attempt: a.id })
+                .then((log) => download(JSON.stringify(log), "timeline.json"))
+                .catch(warn)
+            }
+          >
+            {t("دریافت تمام رویدادها", "Export all events")}
+          </button>
+        </div>
         <Input
           name={t("جستجوی رویداد", "Search events")}
           value={term}
@@ -225,14 +267,27 @@ export default function Report({
   return (
     <div className="stack">
       <div className="between">
-        <h2>{e.draft.title}</h2>
+        <h2>{e.live?.title || e.draft.title}</h2>
         <button onClick={back}>{t("آزمون‌های من", "My exams")}</button>
       </div>
-      <div className="panel between">
+      <div className="panel between share-panel">
         <div className="stack grow">
           <b>
             {t("لینک شرکت در آزمون", "Exam link")} · v{e.version}
           </b>
+          {e.live?.private && !invite && (
+            <p className="notice">
+              {t(
+                "این آزمون خصوصی است. برای هر دانش‌آموز دعوت‌نامهٔ جدید بسازید.",
+                "Private exam. Create a separate invite for each student.",
+              )}
+            </p>
+          )}
+          {invite && (
+            <button onClick={() => show("")}>
+              {t("بازگشت به لینک اصلی", "Back to main link")}
+            </button>
+          )}
           <input
             aria-label="Exam link"
             value={url}
@@ -243,6 +298,7 @@ export default function Report({
           <div className="row">
             <button
               className="primary"
+              disabled={e.live?.private && !invite}
               onClick={() =>
                 navigator.clipboard
                   .writeText(url)
@@ -278,7 +334,9 @@ export default function Report({
             </button>
           </div>
         </div>
-        <QRCodeSVG value={url} marginSize={3} />
+        {(!e.live?.private || invite) && (
+          <QRCodeSVG value={url} marginSize={3} />
+        )}
       </div>
       <div className="between">
         <h3>{t("نظارت و نتایج", "Monitor & results")}</h3>
@@ -296,14 +354,21 @@ export default function Report({
           >
             {t("پیام همگانی", "Broadcast")}
           </button>
-          <button onClick={() => xlsx().catch(warn)}>XLSX</button>
-          <button onClick={csv}>CSV</button>
-          <button
-            onClick={() => download(JSON.stringify(rows), "results.json")}
-          >
-            JSON
-          </button>
-          <button onClick={() => window.print()}>PDF</button>
+          <details className="exports">
+            <summary>{t("خروجی", "Export")}</summary>
+            <div className="row">
+              <button onClick={() => xlsx().catch(warn)}>XLSX</button>
+              <button onClick={csv}>CSV</button>
+              <button
+                onClick={() => download(JSON.stringify(rows), "results.json")}
+              >
+                JSON
+              </button>
+              <button onClick={() => window.print()}>
+                {t("چاپ / PDF", "Print / PDF")}
+              </button>
+            </div>
+          </details>
         </div>
       </div>
       <div className="stats">
@@ -332,6 +397,67 @@ export default function Report({
           </div>
         ))}
       </div>
+      {resume && (
+        <section className="panel stack">
+          <p>
+            {t(
+              "لینک ادامهٔ یک‌بارمصرف برای همین دانش‌آموز تا ۱۰ دقیقه اعتبار دارد.",
+              "This one-time recovery link expires in 10 minutes.",
+            )}
+          </p>
+          <input
+            dir="ltr"
+            readOnly
+            value={resume}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            onClick={() =>
+              navigator.clipboard
+                .writeText(resume)
+                .then(() => notify(t("کپی شد", "Copied")))
+                .catch(warn)
+            }
+          >
+            {t("کپی لینک ادامه", "Copy resume link")}
+          </button>
+        </section>
+      )}
+      <div className="row">
+        <select
+          aria-label="Version"
+          value={version}
+          onChange={(ev) => choose(+ev.target.value)}
+        >
+          <option value={0}>{t("همهٔ نسخه‌ها", "All versions")}</option>
+          {Array.from(new Set(rows.map((x) => x.version))).map((v) => (
+            <option key={v} value={v}>
+              {t("نسخهٔ ", "Version ")}
+              {num(v)}
+            </option>
+          ))}
+        </select>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={onlyFlag}
+            onChange={(e) => flagged(e.target.checked)}
+          />
+          {t("فقط علامت‌دارها", "Flagged only")}
+        </label>
+      </div>
+      {!!events.length && (
+        <details className="panel">
+          <summary>JQuiz Guard · {num(events.length)}</summary>
+          {Array.from(distribution).map(([k, n]) => (
+            <div key={k} className="between">
+              {label(k)}
+              <progress value={n} max={events.length} />
+              {num(n)}
+            </div>
+          ))}
+        </details>
+      )}
       {!!n && (
         <details className="panel">
           <summary>{t("تحلیل نتایج", "Analytics")}</summary>
@@ -340,8 +466,8 @@ export default function Report({
             scores[0],
             scores[n - 1],
             median(scores)!,
-            (100 * scores.filter((v) => v >= e.draft.pass).length) / n,
-            (100 * done.length) / rows.length,
+            (100 * graded.filter((a) => percent(a) >= a.pass).length) / n,
+            (100 * done.length) / group.length,
           ].map((x, i) => (
             <div className="between" key={i}>
               {
@@ -362,19 +488,41 @@ export default function Report({
             {t("میانگین زمان (ثانیه)", "Mean duration (s)")}{" "}
             {num(mean(graded.map((x) => x.finished - x.started)))}
           </p>
-          {e.draft.questions.map((q, i) => {
-            const marks = graded.flatMap((x) =>
-              x.questions.flatMap((p, j) =>
-                p.title === q.title
-                  ? [x.grades[j].score === p.score ? 100 : 0]
-                  : [],
-              ),
+          <h3>{t("توزیع درصدها", "Score distribution")}</h3>
+          {[0, 20, 40, 60, 80].map((lo) => {
+            const amount = scores.filter(
+              (v) => (lo === 0 || v >= lo) && (lo === 80 || v < lo + 20),
+            ).length;
+            return (
+              <div className="between" key={lo}>
+                {num(lo)}–{num(lo + 20)}٪<progress value={amount} max={n} />
+                {num(amount)}
+              </div>
             );
-            return marks.length ? (
-              <p key={i}>
-                {q.title} · {num(mean(marks))}%
+          })}
+          <h3>{t("درصد پاسخ کاملاً درست", "Full credit by question")}</h3>
+          {Array.from(new Set(graded.map((x) => x.version))).flatMap((v) => {
+            const items = new Map<
+              number,
+              { title: string; correct: number; count: number }
+            >();
+            for (const attempt of graded.filter((x) => x.version === v))
+              attempt.questions.forEach((q, j) => {
+                const index = attempt.indices[j],
+                  item = items.get(index) || {
+                    title: q.title,
+                    count: 0,
+                    correct: 0,
+                  };
+                item.count++;
+                if (attempt.grades[j].score === q.score) item.correct++;
+                items.set(index, item);
+              });
+            return Array.from(items).map(([index, x]) => (
+              <p key={v + "-" + index}>
+                v{v} · {x.title} · {num((100 * x.correct) / x.count)}%
               </p>
-            ) : null;
+            ));
           })}
         </details>
       )}
@@ -386,8 +534,10 @@ export default function Report({
       {!rows.length && (
         <p>{t("هنوز کسی شرکت نکرده است.", "No attempts yet.")}</p>
       )}
-      {rows
-        .filter((x) => x.person.join(" ").includes(search))
+      {group
+        .filter(
+          (x) => (!onlyFlag || x.flag) && x.person.join(" ").includes(search),
+        )
         .map((x) => (
           <div key={x.id} className="panel stack">
             <div className="between">
@@ -427,9 +577,44 @@ export default function Report({
                       ? label("lock")
                       : t("آزادسازی", "Unlock")}
                   </button>
-                  <button onClick={() => manage(x, "extend", { minutes: 5 })}>
-                    +5 min
-                  </button>
+                  {x.state !== "waiting" && (
+                    <>
+                      <button
+                        onClick={() => {
+                          const minutes = Number(
+                            prompt(
+                              t("زمان اضافه (دقیقه)", "Additional minutes"),
+                              "5",
+                            ),
+                          );
+                          if (minutes > 0) manage(x, "extend", { minutes });
+                        }}
+                      >
+                        {t("زمان اضافه", "Extra time")}
+                      </button>
+                      <button
+                        onClick={() =>
+                          api<string>("manage", {
+                            id,
+                            attempt: x.id,
+                            action: "resume",
+                          })
+                            .then((token) => {
+                              share(link(e.slug) + "?resume=" + token);
+                              notify(
+                                t(
+                                  "لینک ادامه بالای فهرست قرار گرفت.",
+                                  "Recovery link above the list.",
+                                ),
+                              );
+                            })
+                            .catch(warn)
+                        }
+                      >
+                        {t("لینک ادامه", "Resume link")}
+                      </button>
+                    </>
+                  )}
                   <button
                     onClick={() => {
                       const message = prompt(t("پیام", "Message"));

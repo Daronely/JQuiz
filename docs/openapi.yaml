@@ -1,0 +1,82 @@
+openapi: 3.1.0
+info:
+  title: JQuiz shared hosting API
+  version: 0.2.0
+  description: Cookie-authenticated command API. See api.md for operation arguments.
+paths:
+  /api/v1.php:
+    get:
+      operationId: health
+      parameters:
+        - in: query
+          name: health
+          required: true
+          schema: {type: string}
+          allowEmptyValue: true
+      responses:
+        '200':
+          description: SQLite reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+    post:
+      operationId: execute
+      security:
+        - session: []
+        - {}
+      parameters:
+        - in: header
+          name: X-JQuiz
+          required: true
+          schema: {type: string, enum: ['1']}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op]
+              properties:
+                op:
+                  type: string
+                  enum: [signup, login, logout, me, recover, reset, verify, verifyMail, otpStart, otpToggle, account, revoke, removeAccount, list, draft, publish, duplicate, archive, close, delete, invite, rotate, release, access, join, pulse, save, event, upload, submit, report, timeline, file, broadcast, manage, admin, registration, block]
+                id: {type: string}
+                slug: {type: string}
+                revision: {type: integer, minimum: 0}
+                cursor: {type: integer, minimum: 0}
+                draft: {type: object}
+                etag: {type: string}
+                person: {type: array, items: {type: string}}
+                answers:
+                  oneOf:
+                    - {type: array, items: {type: string}}
+                    - {type: object, additionalProperties: {type: string}}
+            example: {op: me}
+      responses:
+        '200':
+          description: Command result with server time in seconds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, now]
+                properties:
+                  data: {}
+                  now: {type: integer}
+        default:
+          description: Rejected request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {type: string}
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: jqsession

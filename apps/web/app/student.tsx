@@ -39,7 +39,15 @@ export default function Student({
     position = useRef(0),
     lost = useRef<string[]>([]),
     conflict = useRef(false);
+  const tab = useRef(""),
+    joinId = useRef(""),
+    changeId = useRef(""),
+    reloaded = useRef(false);
   const base = {
+    resume:
+      typeof location === "undefined"
+        ? ""
+        : new URLSearchParams(location.search).get("resume"),
     slug,
     invite:
       typeof location === "undefined"
@@ -80,22 +88,52 @@ export default function Student({
       .then((x) => accept(x, true))
       .catch((e) => (e.message === "login" ? login() : fail(error(e.message))));
   }
-  useEffect(() => load(), []);
+  useEffect(() => {
+    tab.current = crypto.randomUUID();
+    joinId.current = crypto.randomUUID();
+    load();
+  }, []);
   async function sync(op = "pulse", cursor = position.current) {
     if (pending.current || conflict.current) return;
     pending.current = true;
     const snapshot = answers.current;
     try {
+      if (!changeId.current) changeId.current = crypto.randomUUID();
       const x = await api<Session>(op, {
+        from: position.current,
+        changeId: changeId.current,
+        clientId: tab.current,
         slug,
         revision: rev.current,
         answers: op === "pulse" ? undefined : snapshot,
         cursor,
       });
+      if (x.action) {
+        if (x.action === "warn") notify(label("concurrent"));
+        if (x.action === "confirm") alert(label("concurrent"));
+        return;
+      }
+      if (
+        x.state === "active" &&
+        !x.exam.back &&
+        x.cursor > position.current &&
+        (op === "pulse" ||
+          x.revision > rev.current + 1 ||
+          cursor === position.current)
+      ) {
+        dirty.current = false;
+        sessionStorage.removeItem(storage);
+        changeId.current = "";
+        status(true);
+        accept(x, true);
+        notify(t("زمان سؤال تمام شد.", "Question time expired."));
+        return;
+      }
       if (op !== "pulse" && x.state === "active") {
+        changeId.current = "";
         rev.current = x.revision;
-        position.current = cursor;
-        select(cursor);
+        position.current = x.cursor;
+        select(x.cursor);
         if (snapshot === answers.current) {
           dirty.current = false;
           status(true);
@@ -124,12 +162,34 @@ export default function Student({
   }
   const active = s?.state === "active";
   useEffect(() => {
+    if (active) {
+      document
+        .querySelector(".student-strip .primary")
+        ?.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+  }, [active, i]);
+  useEffect(() => {
+    function unsaved(e: BeforeUnloadEvent) {
+      if (active && dirty.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", unsaved);
+    return () => window.removeEventListener("beforeunload", unsaved);
+  }, [active]);
+  useEffect(() => {
     if (!s || s.state === "form" || s.state === "done") return;
     let n = 0;
     const timer = setInterval(() => {
       tick(Math.max(0, s.deadline - now()));
       if (active && dirty.current) void sync("save");
-      else if (++n % 5 === 0 || s.deadline <= now()) void sync();
+      else if (
+        ++n % 5 === 0 ||
+        s.deadline <= now() ||
+        (s.questionDeadline && s.questionDeadline <= now())
+      )
+        void sync();
     }, 1000);
     function signal(kind: string) {
       if (!navigator.onLine) {
@@ -158,21 +218,24 @@ export default function Student({
     window.addEventListener("offline", offline);
     if (
       active &&
+      !reloaded.current &&
       s.exam.guard.reload &&
       (
         performance.getEntriesByType(
           "navigation",
         )[0] as PerformanceNavigationTiming
       )?.type === "reload"
-    )
+    ) {
+      reloaded.current = true;
       signal("reload");
+    }
     return () => {
       clearInterval(timer);
       stop();
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", offline);
     };
-  }, [s?.state, s?.deadline]);
+  }, [s?.state, s?.deadline, s?.cursor, s?.questionDeadline]);
   if (err)
     return (
       <div className="panel narrow stack">
@@ -185,6 +248,9 @@ export default function Student({
   if (!s) return <div className="skeleton" />;
   const d = s.exam,
     qs = s.questions || [],
+    last =
+      i === qs.length - 1 ||
+      (s.finalWhen !== undefined && a[i] !== s.finalWhen),
     all = d.all && d.back,
     answered = qs.filter((_, k) => a[k]?.trim()).length;
   if (s.state === "form")
@@ -202,10 +268,12 @@ export default function Student({
                 .catch(() => {});
             const x = await api<Session>("join", {
               ...base,
-              person: d.fields.map((_, j) => f.get("f" + j)),
+              joinId: joinId.current,
+              person: d.fields.map((_, j) => f.getAll("f" + j).join("|")),
               password: f.get("password"),
             });
             accept(x, true);
+            joinId.current = crypto.randomUUID();
           } catch (e) {
             warn(e);
           } finally {
@@ -215,6 +283,14 @@ export default function Student({
       >
         <h2>{d.title}</h2>
         <p>{d.description}</p>
+        {!d.back && (
+          <p className="notice">
+            {t(
+              "در این آزمون امکان بازگشت وجود ندارد. پس از پایان زمان یک سؤال، به‌طور خودکار وارد سؤال بعدی می‌شوید.",
+              "You cannot go back. Timed questions advance automatically.",
+            )}
+          </p>
+        )}
         <b>
           {num(s.count)} {t("سؤال", "questions")} · {num(d.minutes)}{" "}
           {t("دقیقه", "minutes")}
@@ -270,7 +346,8 @@ export default function Student({
   if (s.state === "done")
     return (
       <div className="panel stack narrow">
-        <h2>{t("آزمون تحویل شد", "Exam submitted")}</h2>
+        <h2 className="correct">{t("آزمون تحویل شد", "Exam submitted")}</h2>
+        <h3>{d.title}</h3>
         <p>{d.completion}</p>
         {s.grades ? (
           <>
@@ -291,9 +368,9 @@ export default function Student({
                 {q.key && (
                   <p>
                     {t("پاسخ درست", "Correct")} · {readable(q, q.key)}{" "}
-                    {q.explanation}
                   </p>
                 )}
+                {q.explanation && <p>{q.explanation}</p>}
                 <p>{s.grades[j]?.feedback}</p>
               </div>
             ))}
@@ -319,22 +396,26 @@ export default function Student({
         <p>{t("منتظر تأیید معلم بمانید.", "Waiting for your teacher.")}</p>
       </div>
     );
-  function navigate(j: number) {
-    if (!pending.current) {
-      wait(true);
-      void sync("save", j).finally(() => {
-        wait(false);
-        window.scrollTo(0, 0);
-      });
+  async function navigate(j: number) {
+    wait(true);
+    while (pending.current) await new Promise((r) => setTimeout(r, 60));
+    if (!d.back && j <= position.current) {
+      wait(false);
+      return;
     }
+    await sync("save", j).finally(() => {
+      wait(false);
+      window.scrollTo(0, 0);
+    });
   }
   return (
     <div className="stack paper">
       <div className="panel stack sticky">
         <div className="between">
-          <b className="row" dir="ltr">
+          <b className={left <= 60 ? "row urgent" : "row"} dir="ltr">
             <Clock3 />
-            {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+            {num(Math.floor(left / 60))}:
+            {num(left % 60).padStart(2, t("۰", "0"))}
           </b>
           <small className="row">
             {online ? <Wifi /> : <WifiOff />}
@@ -351,14 +432,22 @@ export default function Student({
         <progress value={answered} max={qs.length} />
       </div>
       <h3>{d.title}</h3>
+      {!!s.questionDeadline && (
+        <div className="notice">
+          {t("زمان سؤال", "Question time")} ·{" "}
+          {num(Math.max(0, Math.min(left, s.questionDeadline - now())))}{" "}
+          {t("ثانیه", "seconds")}
+        </div>
+      )}
       {s.message && <p className="notice">{s.message}</p>}
       {!all && (
-        <div className="row">
+        <div className="row student-strip">
           {qs.map((_, j) => (
             <button
               key={j}
+              aria-current={j === i ? "step" : undefined}
               className={j === i ? "primary" : a[j] ? "chosen" : ""}
-              disabled={busy || (!d.back && (j < i || j > i + 1))}
+              disabled={busy || (!d.back && (j <= i || j > i + 1 || last))}
               onClick={() => navigate(j)}
             >
               {num(j + 1)}
@@ -367,7 +456,14 @@ export default function Student({
           ))}
         </div>
       )}
-      <fieldset disabled={busy || left <= 0} className="stack">
+      <fieldset
+        disabled={
+          busy ||
+          left <= 0 ||
+          (!!s.questionDeadline && s.questionDeadline <= now())
+        }
+        className="stack"
+      >
         {qs.map(
           (q, j) =>
             (all || i === j) && (
@@ -379,6 +475,7 @@ export default function Student({
                 v={a[j]}
                 on={(v) => {
                   const b = { ...answers.current, [j]: v };
+                  changeId.current = "";
                   answers.current = b;
                   display(b);
                   dirty.current = true;
@@ -405,19 +502,23 @@ export default function Student({
             >
               {t("قبلی", "Previous")}
             </button>
-            <button
-              onClick={() =>
-                flag(
-                  flags.includes(i)
-                    ? flags.filter((v) => v !== i)
-                    : [...flags, i],
-                )
-              }
-            >
-              <Flag />
-              {t("مرور", "Review")}
-            </button>
-            {i < qs.length - 1 && (
+            {d.review !== false && d.back && (
+              <button
+                onClick={() =>
+                  flag(
+                    flags.includes(i)
+                      ? flags.filter((v) => v !== i)
+                      : [...flags, i],
+                  )
+                }
+              >
+                <Flag fill={flags.includes(i) ? "currentColor" : "none"} />
+                {flags.includes(i)
+                  ? t("حذف نشان", "Unflag")
+                  : t("مرور", "Review")}
+              </button>
+            )}
+            {!last && (
               <button
                 disabled={busy}
                 className="primary"
@@ -428,7 +529,7 @@ export default function Student({
             )}
           </>
         )}
-        {(all || i === qs.length - 1) && (
+        {(all || last) && (
           <button
             disabled={busy}
             className="primary"
@@ -436,7 +537,11 @@ export default function Student({
               if (
                 !confirm(
                   t("تحویل نهایی؟ بدون پاسخ ", "Submit now? Unanswered ") +
-                    num(qs.length - answered),
+                    num(
+                      qs.length -
+                        answered -
+                        (last && i < qs.length - 1 ? 1 : 0),
+                    ),
                 )
               )
                 return;

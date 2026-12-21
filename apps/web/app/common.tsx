@@ -72,7 +72,7 @@ export function Select({
       <select value={value} onChange={(e) => on(e.target.value)}>
         {values.map((v) => (
           <option key={v} value={v}>
-            {label(v)}
+            {v ? label(v) : t("همه وضعیت‌ها", "All statuses")}
           </option>
         ))}
       </select>
@@ -100,33 +100,80 @@ export function Check({
   );
 }
 export function Fields({ fields }: { fields: Field[] }) {
-  return fields.map((f, i) => (
-    <label key={i}>
-      {f.label}
-      {f.required ? " *" : ""}
-      <small>{f.hint}</small>
-      {f.type === "select" ? (
-        <select name={"f" + i} required={f.required}>
-          <option value="">
-            {f.placeholder || t("انتخاب کنید", "Choose")}
-          </option>
-          {f.options.split("|").map((x, j) => (
-            <option key={j}>{x}</option>
-          ))}
-        </select>
-      ) : (
-        <input
-          type={f.type}
-          placeholder={f.placeholder}
-          name={"f" + i}
-          required={f.required}
-        />
-      )}
-    </label>
-  ));
+  return fields.map((f, i) =>
+    ["radio", "checkbox"].includes(f.type) ? (
+      <fieldset className="stack" key={i}>
+        <legend>
+          {f.label}
+          {f.required ? " *" : ""}
+        </legend>
+        <small>{f.hint}</small>
+        {f.options.split("|").map((x, j) => (
+          <label className="check" key={j}>
+            <input
+              type={f.type}
+              name={"f" + i}
+              value={x}
+              defaultChecked={f.initial?.split("|").includes(x)}
+              required={f.required && f.type === "radio"}
+            />
+            {x}
+          </label>
+        ))}
+      </fieldset>
+    ) : (
+      <label key={i}>
+        {f.label}
+        {f.required ? " *" : ""}
+        <small>{f.hint}</small>
+        {f.type === "select" ? (
+          <select defaultValue={f.initial} name={"f" + i} required={f.required}>
+            <option value="">
+              {f.placeholder || t("انتخاب کنید", "Choose")}
+            </option>
+            {f.options.split("|").map((x, j) => (
+              <option key={j}>{x}</option>
+            ))}
+          </select>
+        ) : (
+          <input
+            type={f.type}
+            placeholder={f.placeholder}
+            defaultValue={f.initial}
+            name={"f" + i}
+            required={f.required}
+          />
+        )}
+      </label>
+    ),
+  );
 }
 export const choice = (q: Q) =>
   ["boolean", "single", "multi", "image"].includes(q.type);
+function rich(text: string) {
+  return text
+    .split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g)
+    .map((part, i) =>
+      part.startsWith("**") ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : part.startsWith("$") && part.endsWith("$") && part.length > 1 ? (
+        <span
+          dir="ltr"
+          key={i}
+          dangerouslySetInnerHTML={{
+            __html: katex.renderToString(part.slice(1, -1), {
+              throwOnError: false,
+              trust: false,
+              maxExpand: 150,
+              maxSize: 10,
+            }),
+          }}
+        />
+      ) : (
+        part
+      ),
+    );
+}
 export function Answer({
   q,
   i,
@@ -165,10 +212,10 @@ export function Answer({
             }}
           />
         ) : (
-          q.title
+          rich(q.title)
         )}
       </h3>
-      {q.description && <p>{q.description}</p>}
+      {q.description && <p>{rich(q.description)}</p>}
       {/^https:\/\//.test(q.media) &&
         (/\.mp4$/i.test(q.media) ? (
           <video controls src={q.media} />
@@ -201,6 +248,43 @@ export function Answer({
             }}
           />
         </label>
+      ) : q.items?.length && ["order", "match"].includes(q.type) ? (
+        <div className="stack">
+          {q.items.map((_, j) => {
+            const a = v ? v.split(",") : Array(q.items.length).fill("");
+            return (
+              <label key={j}>
+                {q.type === "match"
+                  ? q.options[j]
+                  : t("جایگاه ", "Position ") + num(j + 1)}
+                <select
+                  value={a[j] || ""}
+                  onChange={(e) => {
+                    a[j] = e.target.value;
+                    on(
+                      a.every(Boolean)
+                        ? a.join(",")
+                        : a.every((x: string) => !x)
+                          ? ""
+                          : a.join(","),
+                    );
+                  }}
+                >
+                  <option value="">{t("انتخاب کنید", "Choose")}</option>
+                  {q.items.map((x, k) => (
+                    <option
+                      key={k}
+                      disabled={a.includes(String(k)) && a[j] !== String(k)}
+                      value={k}
+                    >
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+        </div>
       ) : choice(q) ? (
         q.options.map((o, j) => {
           const a = v ? v.split(",") : [];
@@ -222,7 +306,7 @@ export function Answer({
                   )
                 }
               />
-              {o}
+              {rich(o)}
             </label>
           );
         })
@@ -244,6 +328,12 @@ export function Answer({
   );
 }
 export function readable(q: Q, v: string) {
+  if (q.type === "file" && v) return t("فایل پیوست", "Attachment");
+  if (q.items?.length && v)
+    return v
+      .split(",")
+      .map((x) => (x === "" ? "—" : q.items[+x]))
+      .join("، ");
   return choice(q) && v
     ? v
         .split(",")

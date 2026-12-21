@@ -8,6 +8,28 @@ $e = one("SELECT * FROM exams WHERE slug=? AND version>0", $slug);
 check($e, "gone", 404);
 $exam = $e["id"];
 $d = version(["exam" => $exam, "version" => $e["version"]]);
+if ($op === "access" && !empty($b["resume"])) {
+    $digest = hash("sha256", $b["resume"]);
+    $attempt = one(
+        "SELECT a.* FROM attempts a JOIN resume_links r ON r.attempt=a.id WHERE r.digest=? AND r.expires>? AND a.exam=? AND a.state IN ('locked','active')",
+        $digest,
+        $now,
+        $exam,
+    );
+    if ($attempt) {
+        $secret = token();
+        query(
+            "UPDATE attempts SET secret=?,state='active' WHERE id=?",
+            $secret,
+            $attempt["id"],
+        );
+        query("DELETE FROM resume_links WHERE digest=?", $digest);
+        $_SESSION["attempts"][$slug] = [$attempt["id"], $secret];
+        logEvent($attempt["id"], "resumed");
+    } else {
+        check(isset($_SESSION["attempts"][$slug]), "gone", 404);
+    }
+}
 $ticket = $_SESSION["attempts"][$slug] ?? null;
 $a = $ticket
     ? one(
@@ -20,8 +42,20 @@ $a = $ticket
 if ($a) {
     $a = getAttempt($a["id"]);
     if (version($a)["account"]) {
-        check($user && hash_equals($a["identity_key"], hash("sha256", $uid)), "login", 401);
+        check(
+            $user && hash_equals($a["identity_key"], hash("sha256", $uid)),
+            "login",
+            401,
+        );
     }
+}
+if (
+    $op === "join" &&
+    $a &&
+    ($b["joinId"] ?? null) &&
+    ($_SESSION["joinIds"][$slug] ?? null) === $b["joinId"]
+) {
+    snapshot($a, $e);
 }
 if ($op === "access" && $a && !($b["again"] ?? false)) {
     snapshot($a, $e);
@@ -31,6 +65,9 @@ if ($op === "access" || $op === "join") {
         $e["status"] === "published" && (!$d["end"] || $d["end"] > $now),
         "closed",
     );
+    if (($d["late"] ?? 0) > 0 && $d["start"]) {
+        check($now <= $d["start"] + $d["late"] * 60, "closed");
+    }
     $invite = hash("sha256", $b["invite"] ?? "");
     if ($d["private"]) {
         check(
@@ -72,9 +109,23 @@ if ($op === "access" || $op === "join") {
                 check(filter_var($v, FILTER_VALIDATE_EMAIL));
             }
             if ($f["type"] === "number") {
-                check(is_numeric($v));
+                check(is_numeric(digits($v)));
             }
-            if ($f["type"] === "select") {
+            if ($f["type"] === "tel") {
+                check(preg_match('/^[+0-9 ()-]{6,24}$/', digits($v)));
+            }
+            if ($f["type"] === "date") {
+                check(
+                    preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) &&
+                        strtotime($v) !== false,
+                );
+            }
+            if ($f["type"] === "checkbox") {
+                foreach (explode("|", $v) as $answer) {
+                    check(in_array($answer, explode("|", $f["options"]), true));
+                };
+            }
+            if (in_array($f["type"], ["select", "radio"])) {
                 check(in_array($v, explode("|", $f["options"]), true));
             }
             if ($f["unique"]) {
@@ -160,14 +211,50 @@ if ($op === "access" || $op === "join") {
         $now,
     );
     $_SESSION["attempts"][$slug] = [$id, $secret];
+    $_SESSION["joinIds"][$slug] = $b["joinId"] ?? null;
     logEvent($id, $wait ? "waiting" : "start");
+    clockStart(getAttempt($id), $start);
     snapshot(getAttempt($id), $e);
 }
 check($a, "gone", 404);
 $id = $a["id"];
 $d = version($a);
 query("UPDATE attempts SET seen=? WHERE id=?", $now, $id);
+if (
+    $a["state"] === "active" &&
+    isset($b["clientId"]) &&
+    is_string($b["clientId"]) &&
+    strlen($b["clientId"]) <= 64
+) {
+    $last = one("SELECT * FROM receipts WHERE attempt=?", $id);
+    if (
+        $last &&
+        $last["client"] !== $b["clientId"] &&
+        $last["stamp"] > $now - 12 &&
+        $op !== "access"
+    ) {
+        if ($op === "pulse" && !empty($d["guard"]["concurrent"])) {
+            $b["kind"] = "concurrent";
+            $op = "event";
+        }
+    } else {
+        query(
+            "INSERT OR REPLACE INTO receipts VALUES(?,?,?)",
+            $id,
+            $b["clientId"],
+            $now,
+        );
+    }
+}
 if ($op === "pulse" || $a["state"] !== "active") {
+    snapshot($a, $e);
+}
+if (
+    in_array($op, ["save", "submit"]) &&
+    ($b["revision"] ?? 0) < $a["revision"] &&
+    ($b["from"] ?? $a["cursor"]) < $a["cursor"] &&
+    !$d["back"]
+) {
     snapshot($a, $e);
 }
 if ($op === "upload") {
@@ -224,7 +311,7 @@ if ($op === "event") {
             if ($action === "lock") {
                 query("UPDATE attempts SET state='locked' WHERE id=?", $id);
             }
-            if ($action === "flag") {
+            if ($action === "flag" || $action === "notify") {
                 query("UPDATE attempts SET flag=1 WHERE id=?", $id);
             }
             if ($action === "submit") {
@@ -234,6 +321,13 @@ if ($op === "event") {
         }
     }
     done(["action" => "log"]);
+}
+if (
+    $op === "save" &&
+    isset($b["changeId"]) &&
+    ($_SESSION["saved"][$id] ?? null) === $b["changeId"]
+) {
+    snapshot($a, $e);
 }
 check(($b["revision"] ?? null) === $a["revision"], "conflict", 409);
 $qs = questions($a);
@@ -256,7 +350,8 @@ foreach ($b["answers"] ?? [] as $i => $v) {
     ) {
         $chosen = explode(",", $v);
         check(
-            count($chosen) <= count($qs[$i]["options"]) &&
+            count($chosen) === count(array_unique($chosen)) &&
+                count($chosen) <= count($qs[$i]["options"]) &&
                 ($qs[$i]["type"] === "multi" || count($chosen) === 1),
         );
         foreach ($chosen as $item) {
@@ -267,7 +362,20 @@ foreach ($b["answers"] ?? [] as $i => $v) {
         check(($answers[$i] ?? "") === $v, "navigation");
     }
     if ($qs[$i]["type"] === "number" && $v !== "") {
-        check(is_numeric($v));
+        check(is_numeric(digits($v)));
+    }
+    if (
+        !empty($qs[$i]["items"]) &&
+        in_array($qs[$i]["type"], ["order", "match"]) &&
+        $v !== ""
+    ) {
+        $parts = explode(",", $v);
+        check(count($parts) === count($qs[$i]["items"]));
+        $nonempty = array_filter($parts, "strlen");
+        check(count($nonempty) === count(array_unique($nonempty)));
+        foreach ($nonempty as $j) {
+            check(isset($qs[$i]["items"][$j]));
+        }
     }
     $answers[$i] = $v;
 }
@@ -279,26 +387,64 @@ if (!$d["back"]) {
         "navigation",
     );
 }
-if (!$d["skip"] && $cursor > $a["cursor"]) {
+function answered($q, $v)
+{
+    if (trim($v) === "") {
+        return false;
+    }
+    if (!empty($q["items"]) && in_array($q["type"], ["order", "match"])) {
+        return !in_array("", explode(",", $v), true);
+    }
+    return true;
+}
+if ($cursor > $a["cursor"]) {
     for ($i = $a["cursor"]; $i < $cursor; $i++) {
-        check(trim($answers[$i] ?? "") !== "", "required");
-    };
+        check(
+            ($d["skip"] && ($d["back"] || !$qs[$i]["required"])) ||
+                answered($qs[$i], $answers[$i] ?? ""),
+            "required",
+        );
+    }
 }
 if ($op === "submit" && !$d["back"]) {
-    check($cursor === count($qs) - 1, "navigation");
+    if (
+        $cursor === $a["cursor"] &&
+        $cursor === count($qs) - 2 &&
+        ($qs[$cursor + 1]["when"] ?? "") !== "" &&
+        $qs[$cursor + 1]["when"] !== ($answers[$cursor] ?? "")
+    ) {
+        $layout = dec($a["layout"]);
+        array_pop($layout);
+        array_pop($qs);
+        query("UPDATE attempts SET layout=? WHERE id=?", encode($layout), $id);
+    }
+    check($cursor === $a["cursor"] && $cursor === count($qs) - 1, "navigation");
 }
 if ($op === "submit") {
     foreach ($qs as $i => $q) {
-        check(!$q["required"] || trim($answers[$i] ?? "") !== "", "required");
-    };
+        if (!$d["back"] && $i < $a["cursor"]) {
+            continue;
+        }
+        check(
+            ($d["skip"] && !$q["required"]) ||
+                answered($qs[$i], $answers[$i] ?? ""),
+            "required",
+        );
+    }
 }
 check(strlen(encode($answers)) < 600000);
 query(
     "UPDATE attempts SET answers=?,revision=revision+1,cursor=? WHERE id=?",
     encode($answers),
-    $cursor,
+    $d["back"] ? $cursor : $a["cursor"],
     $id,
 );
+if (!$d["back"] && $cursor > $a["cursor"]) {
+    advance(one("SELECT * FROM attempts WHERE id=?", $id), $now, false);
+}
+if ($op === "save" && isset($b["changeId"])) {
+    $_SESSION["saved"][$id] = $b["changeId"];
+}
 if ($op === "submit") {
     finish(getAttempt($id), "submit");
 }
