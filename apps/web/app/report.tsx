@@ -39,7 +39,17 @@ export default function Report({
   const id = e.id,
     url = link(e.slug) + (invite ? "?invite=" + invite : "");
   function load() {
-    api<Attempt[]>("report", { id }).then(set).catch(warn);
+    api<Attempt[]>("report", { id })
+      .then((next) => {
+        set(next);
+        // Keep in-progress reviews live. Preserve unsaved feedback after grading opens.
+        open((current) =>
+          current && current.state !== "done"
+            ? next.find((row) => row.id === current.id)
+            : current,
+        );
+      })
+      .catch(warn);
   }
   useEffect(() => {
     load();

@@ -53,6 +53,9 @@ test("teacher publishes and a mobile student resumes, submits and sees a release
   await s.goto(url);
   await s.getByLabel("نام و نام خانوادگی").fill("آزمایش");
   await click(s, "شروع آزمون");
+  await expect(s.getByRole("radio", { name: "4" })).toBeVisible({
+    timeout: 15000,
+  });
   await fits(s);
   await s.context().setOffline(true);
   await s.getByRole("radio", { name: "4" }).check();

@@ -19,6 +19,9 @@ $a = $ticket
     : null;
 if ($a) {
     $a = getAttempt($a["id"]);
+    if (version($a)["account"]) {
+        check($user && hash_equals($a["identity_key"], hash("sha256", $uid)), "login", 401);
+    }
 }
 if ($op === "access" && $a && !($b["again"] ?? false)) {
     snapshot($a, $e);

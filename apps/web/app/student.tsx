@@ -48,7 +48,7 @@ export default function Student({
   };
   const storage = "jq-" + slug;
   function accept(x: Session, initial = false) {
-    if (initial) {
+    if (initial || (x.state === "active" && !active && !dirty.current)) {
       let v = x.answers || {};
       const temp = sessionStorage.getItem(storage);
       if (temp && x.state === "active") {
@@ -78,7 +78,7 @@ export default function Student({
     fail("");
     api<Session>("access", { ...base, again })
       .then((x) => accept(x, true))
-      .catch((e) => fail(error(e.message)));
+      .catch((e) => (e.message === "login" ? login() : fail(error(e.message))));
   }
   useEffect(() => load(), []);
   async function sync(op = "pulse", cursor = position.current) {
@@ -112,7 +112,8 @@ export default function Student({
       }
       accept(x);
     } catch (e) {
-      if (e instanceof Error && ["gone", "conflict"].includes(e.message)) {
+      if (e instanceof Error && e.message === "login") login();
+      else if (e instanceof Error && ["gone", "conflict"].includes(e.message)) {
         conflict.current = true;
         fail(error(e.message));
       } else if (e instanceof Error && e.message === "network") connect(false);
