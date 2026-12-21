@@ -103,7 +103,16 @@ export function readResponse(text: string): unknown {
   try {
     parsed = JSON.parse(source);
   } catch {
-    throw invalid();
+    // Mobile Markdown copies may escape array delimiters. Preserve JSON string literals verbatim.
+    const normalized = source.replace(
+      /"(?:\\.|[^"\\])*"|\\+(?=[[\]])/g,
+      (part) => (part.startsWith('"') ? part : ""),
+    );
+    try {
+      parsed = JSON.parse(normalized);
+    } catch {
+      throw invalid();
+    }
   }
   return parsed;
 }

@@ -160,3 +160,25 @@ test("AI imports each structured answer without exposing keys in the question", 
       parseQuestions(JSON.stringify([{ ...set[0], ...invalid }])),
     ).toThrow();
 });
+test("mobile Markdown escapes outside JSON strings work for both import paths", () => {
+  const title = String.raw`a \\[literal\\] "quoted" [x]`;
+  for (const slash of ["\\", "\\\\"]) {
+    const raw =
+      '{"questions":' +
+      slash +
+      '[{"question":' +
+      JSON.stringify(title) +
+      ',"type":"single","options":' +
+      slash +
+      '["الف","ب"' +
+      slash +
+      '],"answer":2,"score":1}' +
+      slash +
+      "]}";
+    for (const q of [parseQuestions(raw)[0], parseExam(raw).questions[0]]) {
+      expect(q.title).toBe(title);
+      expect(q.key).toBe("1");
+    }
+  }
+  expect(() => parseQuestions('{"questions":\\[}')).toThrow();
+});

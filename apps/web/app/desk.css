@@ -1600,3 +1600,41 @@ nav .brand {
 .attachment input[hidden] {
   display: none;
 }
+
+.boot-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-direction: column;
+}
+.boot-notice a {
+  padding: 10px 20px;
+  background: var(--fill);
+  color: #08241e;
+  border-radius: 12px;
+}
+[data-ready] .boot-notice,
+.boot-notice strong,
+[data-load-error] .boot-notice span {
+  display: none;
+}
+[data-load-error] .boot-notice strong {
+  display: block;
+}
+html:not([data-load-error]) .boot-notice a {
+  animation: wait-retry 6s step-end forwards;
+}
+@keyframes wait-retry {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

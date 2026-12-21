@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  requestID,
   link,
   Draft,
   User,
@@ -147,7 +148,7 @@ export default function Page() {
     wait(true);
     show("");
     try {
-      if (!req.current) req.current = crypto.randomUUID();
+      if (!req.current) req.current = requestID();
       const res = await api<{ id: string; slug: string }>(
         edit ? "draft" : "publish",
         { id: "", draft, requestId: req.current },
@@ -195,9 +196,18 @@ export default function Page() {
   );
   const refresh = () => api<Exam[]>("list").then(set).catch(warn);
   useEffect(() => {
-    language(localStorage.language === "en");
+    document.documentElement.dataset.ready = "true";
+    let english = false,
+      night = true;
+    try {
+      english = localStorage.language === "en";
+      night = localStorage.getItem("jx3-theme") !== "day";
+    } catch {
+      /* Use defaults */
+    }
+    language(english);
     lang(en);
-    theme(localStorage.getItem("jx3-theme") !== "day");
+    theme(night);
     const s =
       location.pathname.split("/e/")[1]?.split("/")[0] ||
       new URLSearchParams(location.search).get("e") ||
@@ -223,7 +233,11 @@ export default function Page() {
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("jx3-theme", dark ? "night" : "day");
+    try {
+      localStorage.setItem("jx3-theme", dark ? "night" : "day");
+    } catch {
+      /* Session only */
+    }
   }, [dark]);
   useEffect(() => {
     if (view !== "home") delete document.documentElement.dataset.opening;

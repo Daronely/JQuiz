@@ -3,7 +3,11 @@ export function language(x: boolean) {
   en = x;
   document.documentElement.dir = x ? "ltr" : "rtl";
   document.documentElement.lang = x ? "en" : "fa";
-  localStorage.language = x ? "en" : "fa";
+  try {
+    localStorage.language = x ? "en" : "fa";
+  } catch {
+    /* Private browsing */
+  }
 }
 export function t(fa: string, english: string) {
   return en ? english : fa;

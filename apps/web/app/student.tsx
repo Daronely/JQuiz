@@ -15,6 +15,7 @@ import {
   Session,
   User,
   api,
+  requestID,
   now,
   notify,
   warn,
@@ -25,6 +26,29 @@ import {
 import { guard } from "../../../packages/guard";
 import { en, t, label, num, error, date } from "../../../packages/i18n";
 import { Answer, Fields, readable } from "./common";
+const tabStorage = {
+  getItem(key: string) {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key: string, value: string) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      /* Keep the answer in memory */
+    }
+  },
+  removeItem(key: string) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* No storage */
+    }
+  },
+};
 export default function Student({
   slug,
   user,
@@ -74,7 +98,7 @@ export default function Student({
   function accept(x: Session, initial = false) {
     if (initial || (x.state === "active" && !active && !dirty.current)) {
       let v = x.answers || {};
-      const temp = sessionStorage.getItem(storage);
+      const temp = tabStorage.getItem(storage);
       if (temp && x.state === "active") {
         const b = JSON.parse(temp);
         if (b.start === x.started && b.rev === x.revision) {
@@ -91,9 +115,9 @@ export default function Student({
     }
     if (x.state === "done") {
       notify("");
-      sessionStorage.removeItem(storage + "-flags");
+      tabStorage.removeItem(storage + "-flags");
       flag([]);
-      sessionStorage.removeItem(storage);
+      tabStorage.removeItem(storage);
       dirty.current = false;
       if (document.fullscreenElement) void document.exitFullscreen();
     }
@@ -108,10 +132,10 @@ export default function Student({
       .catch((e) => (e.message === "login" ? login() : fail(error(e.message))));
   }
   useEffect(() => {
-    const stored = sessionStorage.getItem(storage + "-flags");
+    const stored = tabStorage.getItem(storage + "-flags");
     if (stored) flag(JSON.parse(stored));
-    tab.current = crypto.randomUUID();
-    joinId.current = crypto.randomUUID();
+    tab.current = requestID();
+    joinId.current = requestID();
     load();
   }, []);
   async function sync(op = "pulse", cursor = position.current) {
@@ -119,7 +143,7 @@ export default function Student({
     pending.current = true;
     const snapshot = answers.current;
     try {
-      if (!changeId.current) changeId.current = crypto.randomUUID();
+      if (!changeId.current) changeId.current = requestID();
       const x = await api<Session>(op, {
         from: position.current,
         changeId: changeId.current,
@@ -146,7 +170,7 @@ export default function Student({
           cursor === position.current)
       ) {
         dirty.current = false;
-        sessionStorage.removeItem(storage);
+        tabStorage.removeItem(storage);
         changeId.current = "";
         status(true);
         accept(x, true);
@@ -165,9 +189,9 @@ export default function Student({
         if (!moved && snapshot === answers.current) {
           dirty.current = false;
           status(true);
-          sessionStorage.removeItem(storage);
+          tabStorage.removeItem(storage);
         } else
-          sessionStorage.setItem(
+          tabStorage.setItem(
             storage,
             JSON.stringify({
               a: answers.current,
@@ -191,7 +215,7 @@ export default function Student({
   const active = s?.state === "active";
   useEffect(() => {
     if (active && s.exam.review !== false)
-      sessionStorage.setItem(storage + "-flags", JSON.stringify(flags));
+      tabStorage.setItem(storage + "-flags", JSON.stringify(flags));
   }, [flags, active]);
   useEffect(() => {
     if (active) {
@@ -335,7 +359,7 @@ export default function Student({
               password: f.get("password"),
             });
             accept(x, true);
-            joinId.current = crypto.randomUUID();
+            joinId.current = requestID();
           } catch (e) {
             warn(e);
           } finally {
@@ -659,7 +683,7 @@ export default function Student({
                   display(b);
                   dirty.current = true;
                   status(false);
-                  sessionStorage.setItem(
+                  tabStorage.setItem(
                     storage,
                     JSON.stringify({
                       a: b,

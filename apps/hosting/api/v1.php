@@ -112,6 +112,13 @@ check(
     403,
 );
 check(($_SERVER["CONTENT_LENGTH"] ?? 0) < 800000);
+$b = json_decode(file_get_contents("php://input"), true, 32);
+check(is_array($b) && is_string($b["op"] ?? null));
+$op = $b["op"];
+// A concurrent guest profile check must never overwrite the new exam session cookie.
+if ($op === "me" && empty($_COOKIE["jqsession"])) {
+    exit(encode(["data" => null, "now" => time()]));
+}
 session_name("jqsession");
 ini_set("session.use_strict_mode", "1");
 ini_set("session.gc_maxlifetime", "86400");
@@ -127,9 +134,6 @@ if (($_SESSION["since"] ?? time()) < time() - 86400) {
     session_regenerate_id(true);
 }
 $_SESSION["since"] ??= time();
-$b = json_decode(file_get_contents("php://input"), true, 32);
-check(is_array($b) && is_string($b["op"] ?? null));
-$op = $b["op"];
 $now = time();
 $id = $b["id"] ?? "";
 check(is_string($id));

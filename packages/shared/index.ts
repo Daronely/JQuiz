@@ -146,21 +146,60 @@ export type Session = Attempt & {
 };
 export let skew = 0;
 export const now = () => Math.floor((Date.now() + skew) / 1000);
+export function requestID() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (v, i) =>
+      ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0"),
+  ).join("");
+}
 export async function api<T = void>(op: string, p: object = {}): Promise<T> {
-  const res = await fetch("/api/v1.php", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-JQuiz": "1" },
-    body: JSON.stringify({ op, ...p }),
-    signal: AbortSignal.timeout?.(20000),
-  }).catch(() => {
-    throw Error("network");
-  });
-  const x = await res.json().catch(() => {
-    throw Error("server");
-  });
-  if (!res.ok || x.error) throw Error(x.error || "server");
-  skew = x.now * 1000 - Date.now();
-  return x.data;
+  const retry =
+    ["me", "list", "report", "pulse"].includes(op) ||
+    (op === "access" && !("resume" in p && p.resume)) ||
+    (op === "join" && "joinId" in p && !!p.joinId) ||
+    (["draft", "publish"].includes(op) && "requestId" in p && !!p.requestId);
+  const body = JSON.stringify({ op, ...p });
+  for (let attempt = 0; ; attempt++) {
+    const abort = new AbortController();
+    const timeout = setTimeout(
+      () => abort.abort(),
+      retry && !attempt ? 9500 : 20000,
+    );
+    try {
+      const res = await fetch("/api/v1.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-JQuiz": "1" },
+        body,
+        signal: abort.signal,
+      }).catch(() => {
+        throw Error("network");
+      });
+      if ([502, 503, 504, 408].includes(res.status)) throw Error("network");
+      const x = await res.json().catch(() => {
+        throw Error(abort.signal.aborted ? "network" : "server");
+      });
+      if (!res.ok || x.error) throw Error(x.error || "server");
+      skew = x.now * 1000 - Date.now();
+      return x.data;
+    } catch (e) {
+      if (
+        !retry ||
+        attempt ||
+        !(e instanceof Error) ||
+        e.message !== "network" ||
+        navigator.onLine === false
+      )
+        throw e;
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 }
 export function notify(s: string) {
   window.dispatchEvent(new CustomEvent("toast", { detail: s }));
