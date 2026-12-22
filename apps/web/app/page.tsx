@@ -1,4 +1,5 @@
 "use client";
+import { owl } from "./assets";
 import { joinCode } from "../../../packages/exam-engine";
 import { useEffect, useState, useRef } from "react";
 import {
@@ -295,7 +296,7 @@ export default function Page() {
             }}
             dir="ltr"
           >
-            <img src="/academy/owl.webp" width="44" height="44" alt="" />
+            <img src={owl} width="44" height="44" alt="" />
             JQuiz
           </button>
           {view === "home" && (

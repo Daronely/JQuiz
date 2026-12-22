@@ -1,0 +1,56 @@
+/* A minimal reset for WebKit versions that skip Tailwind's @layer rules. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+body,
+h1,
+h2,
+h3,
+p,
+fieldset,
+ul,
+ol,
+figure {
+  margin: 0;
+  padding: 0;
+}
+button,
+input,
+select,
+textarea {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-radius: 0;
+}
+button {
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: inherit;
+}
+img,
+svg,
+video {
+  display: block;
+  vertical-align: middle;
+}
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+[hidden] {
+  display: none !important;
+}
+dialog:not([open]) {
+  display: none;
+}
+dialog + .backdrop {
+  background: rgba(4, 10, 26, 0.76);
+}

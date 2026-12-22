@@ -1,9 +1,10 @@
+import { owl } from "./assets";
 import { t } from "../../../packages/i18n";
 export function Social() {
   return (
     <div dir="ltr" className="profiles">
       <a href="https://jx3.ir/" rel="noopener noreferrer" target="_blank">
-        <img src="/academy/owl.webp" width="30" height="24" alt="" />
+        <img src={owl} width="30" height="24" alt="" />
         Daronely
       </a>
       <a

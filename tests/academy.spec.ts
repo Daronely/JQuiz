@@ -346,86 +346,94 @@ test("Guard prevents a paste, warns, records the event and allows a normal submi
   }
 });
 
-test("mobile fixes: question-only paste, edit title, undo, review and bilingual answers", async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const student = await browser.newPage({
-    baseURL,
-    viewport: { width: 375, height: 812 },
-    isMobile: true,
-    hasTouch: true,
-  });
-  const { clean } = await teacher(page);
-  try {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.reload();
-    await button(page, "آزمون جدید").waitFor();
-    const raw = JSON.stringify({
-      questions: [
-        {
-          type: "single",
-          question: "پایتخت ایران کجاست؟",
-          options: ["تهران", "شیراز"],
-          answer: 1,
-        },
-        {
-          type: "blank",
-          question: "آب در فشار یک اتمسفر در ___ درجهٔ سلسیوس می‌جوشد.",
-          answer: "۱۰۰",
-        },
-        {
-          type: "short",
-          question: "نام وسیله‌ای برای حمل کتاب‌ها را بنویسید.",
-          answer: "کیف",
-        },
-      ],
-    }).replace(/[\[\]]/g, (c) => "\\\\" + c);
-    await page.getByLabel("پاسخ هوش مصنوعی", { exact: true }).fill(raw);
-    const title = page.getByLabel("عنوان آزمون");
-    await expect(title).toHaveValue("آزمون جدید");
-    await title.fill("تمرین روزانه");
-    await button(page, "انتشار و دریافت لینک").click();
-    const url = await page
-      .getByLabel("Exam link")
-      .inputValue({ timeout: 30000 });
-    await student.goto(url);
-    await student.locator("[name=f0]").fill("زینب");
-    await button(student, "شروع آزمون").tap();
-    const choice = student.getByRole("radio", { name: "تهران" });
-    await choice.check();
-    await button(student, "پاک کردن پاسخ").tap();
-    await expect(choice).not.toBeChecked();
-    await button(student, "مرور").tap();
-    const last = student.locator(".student-strip button").last();
-    await last.tap();
-    await student.locator("#answer-2 input").fill("كيف");
-    await button(student, "تحویل آزمون").tap();
-    await shot(student, "review");
-    await button(student, "سؤال نشان‌دار ۱").tap();
-    await choice.check();
-    await last.tap();
-    await button(student, "تحویل آزمون").tap();
-    await button(student, "سؤال بی‌پاسخ ۲").tap();
-    await student.getByLabel("جای خالی").fill("100");
-    await button(student, "بعدی").tap();
-    await button(student, "تحویل آزمون").tap();
-    await button(student, "تحویل نهایی").tap();
-    await expect(student.locator(".scorecard")).toContainText("۱۰۰%", {
-      timeout: 30000,
-    });
-    await expect(student.locator(".receipt-name")).toHaveText("زینب");
-    await expect(student.locator(".receipt-title")).toContainText(
-      "تمرین روزانه",
-    );
-    await shot(student, "grade");
-  } finally {
-    await student.close();
-    await clean();
-  }
-});
-
+for (const compatible of [false, true]) {
+  test(
+    "mobile fixes: question-only paste, edit title, undo, review and bilingual answers" +
+      (compatible ? " on legacy WebKit profile" : ""),
+    async ({ page, browser, baseURL }) => {
+      const student = await browser.newPage({
+        baseURL,
+        viewport: { width: 375, height: 812 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      const { clean } = await teacher(page);
+      try {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.reload();
+        await button(page, "آزمون جدید").waitFor();
+        const raw = JSON.stringify({
+          questions: [
+            {
+              type: "single",
+              question: "پایتخت ایران کجاست؟",
+              options: ["تهران", "شیراز"],
+              answer: 1,
+            },
+            {
+              type: "blank",
+              question: "آب در فشار یک اتمسفر در ___ درجهٔ سلسیوس می‌جوشد.",
+              answer: "۱۰۰",
+            },
+            {
+              type: "short",
+              question: "نام وسیله‌ای برای حمل کتاب‌ها را بنویسید.",
+              answer: "کیف",
+            },
+          ],
+        }).replace(/[\[\]]/g, (c) => "\\\\" + c);
+        await page.getByLabel("پاسخ هوش مصنوعی", { exact: true }).fill(raw);
+        const title = page.getByLabel("عنوان آزمون");
+        await expect(title).toHaveValue("آزمون جدید");
+        await title.fill("تمرین روزانه");
+        await button(page, "انتشار و دریافت لینک").click();
+        const url = await page
+          .getByLabel("Exam link")
+          .inputValue({ timeout: 30000 });
+        if (compatible) {
+          // Emulate pre-15.4 Safari without native modal dialogs in the Chromium CI job.
+          await student.addInitScript(() => {
+            Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+            Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+          });
+        }
+        await student.goto(compatible ? url + "?compat=1" : url);
+        await student.locator("[name=f0]").fill("زینب");
+        await button(student, "شروع آزمون").tap();
+        const choice = student.getByRole("radio", { name: "تهران" });
+        await choice.check();
+        await button(student, "پاک کردن پاسخ").tap();
+        await expect(choice).not.toBeChecked();
+        await button(student, "مرور").tap();
+        const last = student.locator(".student-strip button").last();
+        await last.tap();
+        await student.locator("#answer-2 input").fill("كيف");
+        await button(student, "تحویل آزمون").tap();
+        await shot(student, compatible ? "legacy-review" : "review");
+        await button(student, "سؤال نشان‌دار ۱").tap();
+        await choice.check();
+        await last.tap();
+        await button(student, "تحویل آزمون").tap();
+        await button(student, "سؤال بی‌پاسخ ۲").tap();
+        await student.getByLabel("جای خالی").fill("100");
+        await button(student, "بعدی").tap();
+        await button(student, "تحویل آزمون").tap();
+        await button(student, "تحویل نهایی").tap();
+        await expect(student.locator(".scorecard")).toContainText("۱۰۰%", {
+          timeout: 30000,
+        });
+        await expect(student.locator(".receipt-name")).toHaveText("زینب");
+        await expect(student.locator(".receipt-title")).toContainText(
+          "تمرین روزانه",
+        );
+        await shot(student, compatible ? "legacy-grade" : "grade");
+      } finally {
+        await student.close();
+        await clean();
+      }
+    },
+  );
+}
 test("mobile fixes: incomplete number and lost save confirmations do not discard other answers", async ({
   page,
   browser,

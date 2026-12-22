@@ -54,6 +54,7 @@ button:not(:disabled):active {
   color: #091929;
 }
 button:not(.flat):not(.primary) {
+  border-color: var(--line);
   border-color: color-mix(in srgb, var(--line), var(--ink) 10%);
 }
 button:not(:disabled):not(.primary):hover {
@@ -77,6 +78,7 @@ input:not([type="checkbox"], [type="radio"]),
 select,
 textarea {
   background: var(--bg);
+  border-color: var(--line);
   border-color: color-mix(in srgb, var(--line), var(--ink) 9%);
 }
 input:is([type="checkbox"], [type="radio"]) {
@@ -1941,4 +1943,36 @@ html:not([data-load-error]) .boot-notice a {
 
 .paper .answer-card[data-missing="true"] {
   border-color: var(--danger);
+}
+
+/* Avoid iOS focus zoom without disabling pinch zoom. */
+@media (max-width: 700px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  .paste-area textarea,
+  select {
+    font-size: 16px;
+  }
+}
+@media (max-height: 700px) and (max-width: 560px) {
+  .view-exam nav {
+    height: 50px;
+  }
+  .view-exam .paper {
+    gap: 8px;
+  }
+  .paper .sticky {
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .paper .answer-card {
+    gap: 10px;
+  }
+  .paper .answer-card .option {
+    padding-block: 8px;
+    min-height: 48px;
+  }
+  .paper .answer-card .option + .option {
+    margin-top: 0;
+  }
 }

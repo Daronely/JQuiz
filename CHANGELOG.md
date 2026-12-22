@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Serve a separate compatible build on iOS 15 and older browsers. Preserve invitation and recovery links if the main client has to switch during startup.
+- Give assets new URLs once per build and cache them between updates. Improve answer visibility on short screens and remove old Guard listeners on navigation.
+
 - Publish a list of questions with an editable default title. Retry initial draft creation with a request ID.
 - Let students clear a choice and revisit unanswered or flagged questions from the submission dialog when navigation allows it. Show points and teacher feedback for each released answer.
 - Reconcile interrupted saves and isolate incomplete numbers. Accept equivalent Persian, Arabic and Latin digits in short answers and blanks.

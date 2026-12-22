@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "next build apps/web --webpack && sh apps/hosting/build.sh",
+    "build": "sh apps/hosting/build.sh",
     "check": "tsc -p apps/web --noEmit && eslint apps/web/app packages tests",
     "test": "vitest run tests/unit.test.ts",
     "e2e": "playwright test"
@@ -29,6 +29,9 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "core-js": "^3.52.0",
+    "dialog-polyfill": "0.5.6",
+    "esbuild": "^0.27.7",
     "eslint": "^9.39.5",
     "prettier": "^3.10.3",
     "turbo": "^2.11.17",

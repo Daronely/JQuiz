@@ -1,3 +1,4 @@
+import { owl } from "./assets";
 import { useEffect, useRef, useState } from "react";
 import {
   Flag,
@@ -559,7 +560,7 @@ export default function Student({
       <div className="panel stack narrow finished">
         <div className="finish-art">
           {(!s.grades || s.grades.some((g) => g.score === null)) && (
-            <img alt="" src="/academy/owl.webp" width="80" height="80" />
+            <img alt="" src={owl} width="80" height="80" />
           )}
           <Sparkles />
           <CircleCheck />
@@ -606,7 +607,7 @@ export default function Student({
                       transform="rotate(-90 40 40)"
                     />
                   </svg>
-                  <img src="/academy/owl.webp" alt="" width="44" height="44" />
+                  <img src={owl} alt="" width="44" height="44" />
                 </div>
                 <div>
                   <h2>
@@ -1014,7 +1015,7 @@ export default function Student({
           <button
             disabled={busy || uploads > 0}
             className="primary"
-            onClick={() => {
+            onClick={async () => {
               if (invalidNumber >= 0) return pointTo(invalidNumber);
               if (missing >= 0) return pointTo(missing);
               if (!navigator.onLine) {
@@ -1026,7 +1027,24 @@ export default function Student({
                 );
                 return;
               }
-              finalCheck.current?.showModal();
+              const dialog = finalCheck.current;
+              if (!dialog || dialog.open) return;
+              if (typeof dialog.showModal !== "function") {
+                try {
+                  const { default: polyfill } = await import("dialog-polyfill");
+                  if (!dialog.isConnected || dialog.open) return;
+                  polyfill.registerDialog(dialog);
+                } catch {
+                  notify(
+                    t(
+                      "پنجرهٔ تحویل باز نشد. دوباره تلاش کنید.",
+                      "Could not open the review. Please try again.",
+                    ),
+                  );
+                  return;
+                }
+              }
+              dialog.showModal();
             }}
           >
             {t("تحویل آزمون", "Submit exam")}

@@ -17,7 +17,8 @@ export const signals = [
   "concurrent",
 ];
 export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
-  const controller = new AbortController();
+  // Older Safari accepts the options object but ignores its signal property.
+  const detach: Array<() => void> = [];
   const event = (name: string, e?: Event) => {
     const r = rules[name];
     if (!r) return;
@@ -39,8 +40,10 @@ export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
     if (r.prevent && e?.cancelable) e.preventDefault();
     send(name);
   };
-  const on = (target: EventTarget, key: string, f: (e: Event) => void) =>
-    target.addEventListener(key, f, { signal: controller.signal });
+  const on = (target: EventTarget, key: string, f: (e: Event) => void) => {
+    target.addEventListener(key, f);
+    detach.push(() => target.removeEventListener(key, f));
+  };
   for (const key of ["blur", "focus", "offline", "online"])
     on(window, key, () => event(key));
   for (const key of ["copy", "cut", "paste", "contextmenu", "selectstart"])
@@ -56,5 +59,5 @@ export function guard(rules: Record<string, Rule>, send: (s: string) => void) {
     if ((k.ctrlKey || k.metaKey) && ["p", "s"].includes(k.key.toLowerCase()))
       event("shortcut", k);
   });
-  return () => controller.abort();
+  return () => detach.forEach((remove) => remove());
 }
