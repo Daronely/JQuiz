@@ -45,6 +45,7 @@ await build({
   chunkNames: "parts/[hash]",
   target: ["es2018"],
   jsx: "automatic",
+  charset: "utf8",
   minify: true,
   legalComments: "external",
   loader: { ".css": "empty" },

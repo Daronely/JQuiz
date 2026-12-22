@@ -14,6 +14,11 @@ test("join links retain only the code and optional invitation", () => {
   expect(
     joinCode.parse("https://example.test/e/" + code + "?invite=" + code),
   ).toBe(code + "?invite=" + code);
+  expect(joinCode.parse("/e/" + code + "/?invite=" + code + "&compat=1")).toBe(
+    code + "?invite=" + code + "&compat=1",
+  );
+  expect(joinCode.parse(code + "?compat=1")).toBe(code + "?compat=1");
+  expect(joinCode.safeParse(code + "?compat=1&bad=1").success).toBe(false);
   expect(joinCode.safeParse(code + "/extra").success).toBe(false);
 });
 import {

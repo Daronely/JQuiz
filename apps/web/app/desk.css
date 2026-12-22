@@ -1976,3 +1976,13 @@ html:not([data-load-error]) .boot-notice a {
     margin-top: 0;
   }
 }
+
+.boot-notice small {
+  display: none;
+  text-align: center;
+  max-width: min(330px, 85vw);
+  color: var(--muted);
+}
+[data-slow]:not([data-load-error]) .boot-notice small {
+  display: block;
+}

@@ -32,7 +32,9 @@ const boot = `(function(){
  },true);
  window.addEventListener('unhandledrejection',function(){if(!doc.dataset.ready)setTimeout(recover,500)});
  window.addEventListener('online',function(){if(doc.dataset.loadError&&!doc.dataset.ready)location.reload()});
- setTimeout(recover,15000);
+ // Never abandon a slow but healthy transfer to start a second download.
+ window.addEventListener('load',function(){setTimeout(recover,5000)});
+ setTimeout(function(){if(!doc.dataset.ready)doc.dataset.slow='true'},12000);
  document.addEventListener('DOMContentLoaded',function(){
    var retry=document.getElementById('jq-retry');
    if(retry)retry.href=location.href;
@@ -48,6 +50,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <div className="boot-notice" role="status">
           <span>در حال باز کردن آزمون‌ساز…</span>
+          <small>
+            دریافت فایل‌ها طول کشیده. با اتصال اینترنت، این صفحه را باز نگه
+            دارید.
+          </small>
           <strong>بارگذاری کامل نشد. اتصال اینترنت را بررسی کنید.</strong>
           <a id="jq-retry" suppressHydrationWarning href="">
             تلاش دوباره

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { blank, field, now, Draft } from "../shared";
 import { t } from "../i18n";
 import {

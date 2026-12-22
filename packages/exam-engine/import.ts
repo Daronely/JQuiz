@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { question, Q } from "../shared";
 import { t, num } from "../i18n";
 export const template = {

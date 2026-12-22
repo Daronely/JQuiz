@@ -1,6 +1,6 @@
 import { Undo2 } from "lucide-react";
 import { SortAnswer, CodeAnswer, FileAnswer } from "./structured";
-import katex from "katex";
+import { useState, useEffect } from "react";
 import "katex/dist/katex.min.css";
 import { Field, Q } from "../../../packages/shared";
 import { t, num, label } from "../../../packages/i18n";
@@ -156,27 +156,53 @@ export const validNumber = (value: string) =>
   );
 export const choice = (q: Q) =>
   ["boolean", "single", "multi", "image"].includes(q.type);
-export function rich(text: string) {
-  return text.split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g).map((part, i) =>
-    part.startsWith("**") ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
-    ) : part.startsWith("$") && part.endsWith("$") && part.length > 1 ? (
-      <span
-        dir="ltr"
-        key={i}
-        dangerouslySetInnerHTML={{
-          __html: katex.renderToString(part.slice(1, -1), {
-            throwOnError: false,
-            trust: false,
-            maxExpand: 150,
-            maxSize: 10,
-          }),
-        }}
-      />
-    ) : (
-      part
-    ),
+// Keep the source readable while the optional math renderer downloads.
+function Formula({ source }: { source: string }) {
+  const [katex, setKatex] = useState<typeof import("katex").default>();
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      import("katex")
+        .then(({ default: renderer }) => {
+          if (active) setKatex(renderer);
+        })
+        .catch(() => {
+          /* The source remains visible offline. */
+        });
+    void load();
+    window.addEventListener("online", load);
+    return () => {
+      active = false;
+      window.removeEventListener("online", load);
+    };
+  }, []);
+  if (!katex) return <span dir="ltr">{source}</span>;
+  return (
+    <span
+      dir="ltr"
+      dangerouslySetInnerHTML={{
+        __html: katex.renderToString(source, {
+          throwOnError: false,
+          trust: false,
+          maxExpand: 150,
+          maxSize: 10,
+        }),
+      }}
+    />
   );
+}
+export function rich(text: string) {
+  return text
+    .split(/(\*\*[^*]+\*\*|\$[^$]+\$)/g)
+    .map((part, i) =>
+      part.startsWith("**") ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : part.startsWith("$") && part.endsWith("$") && part.length > 1 ? (
+        <Formula key={i} source={part.slice(1, -1)} />
+      ) : (
+        part
+      ),
+    );
 }
 export function Answer({
   missing,
@@ -237,17 +263,7 @@ export function Answer({
             {rich(q.title.split("___").slice(1).join("___"))}
           </span>
         ) : q.type === "math" ? (
-          <span
-            dir="ltr"
-            dangerouslySetInnerHTML={{
-              __html: katex.renderToString(q.title, {
-                throwOnError: false,
-                trust: false,
-                maxExpand: 150,
-                maxSize: 10,
-              }),
-            }}
-          />
+          <Formula source={q.title} />
         ) : (
           rich(q.title)
         )}
